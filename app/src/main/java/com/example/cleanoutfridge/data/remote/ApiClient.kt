@@ -21,13 +21,10 @@ import okhttp3.MediaType.Companion.toMediaType
  * "Base URL: /api/v1" (§3) contract. Repositories should go through [ApiClient.<name>Api]
  * rather than building their own Retrofit instance.
  *
- * [BASE_URL] points at a local dev server by default (10.0.2.2 is the Android emulator's
- * alias for the host machine's localhost). Override it to your deployed backend once
- * available — e.g. by reading it from BuildConfig/gradle properties per build variant.
+ * The base URL is injected via [BuildConfig.API_BASE_URL] (configured through `API_BASE_URL`
+ * in `local.properties` or `-PAPI_BASE_URL`, defaulting to `http://10.0.2.2:8080/api/v1/`).
  */
 object ApiClient {
-
-    private const val BASE_URL = "http://10.0.2.2:8080/api/v1/"
 
     val json: Json = Json {
         ignoreUnknownKeys = true
@@ -59,7 +56,7 @@ object ApiClient {
         .build()
 
     private val retrofit: Retrofit = Retrofit.Builder()
-        .baseUrl(BASE_URL)
+        .baseUrl(BuildConfig.API_BASE_URL)
         .client(okHttpClient)
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
