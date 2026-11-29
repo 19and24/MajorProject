@@ -19,13 +19,15 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    @model_validator(mode="after")
-    def validate_database_settings(self) -> "Settings":
-        has_url = bool(self.DATABASE_URL)
-        has_parts = all(
+    @property
+    def _has_split_database_settings(self) -> bool:
+        return all(
             [self.DATABASE_HOST, self.DATABASE_NAME, self.DATABASE_USER, self.DATABASE_PASSWORD]
         )
-        if not has_url and not has_parts:
+
+    @model_validator(mode="after")
+    def validate_database_settings(self) -> "Settings":
+        if not self.DATABASE_URL and not self._has_split_database_settings:
             raise ValueError(
                 "Either DATABASE_URL or DATABASE_HOST/DATABASE_NAME/DATABASE_USER/DATABASE_PASSWORD must be set."
             )
@@ -33,33 +35,33 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> URL | str:
-        if self.DATABASE_URL:
-            return self.DATABASE_URL
+        if self._has_split_database_settings:
+            query = {
+                "ssl_verify_cert": "true",
+                "ssl_verify_identity": "true",
+            }
+            if self.DATABASE_SSL_CA:
+                query["ssl_ca"] = self.DATABASE_SSL_CA
 
-        query = {
-            "ssl_verify_cert": "true",
-            "ssl_verify_identity": "true",
-        }
-        if self.DATABASE_SSL_CA:
-            query["ssl_ca"] = self.DATABASE_SSL_CA
+            return URL.create(
+                drivername="mysql+pymysql",
+                username=self.DATABASE_USER,
+                password=self.DATABASE_PASSWORD,
+                host=self.DATABASE_HOST,
+                port=self.DATABASE_PORT,
+                database=self.DATABASE_NAME,
+                query=query,
+            )
 
-        return URL.create(
-            drivername="mysql+pymysql",
-            username=self.DATABASE_USER,
-            password=self.DATABASE_PASSWORD,
-            host=self.DATABASE_HOST,
-            port=self.DATABASE_PORT,
-            database=self.DATABASE_NAME,
-            query=query,
-        )
+        assert self.DATABASE_URL is not None
+        return self.DATABASE_URL
 
     @property
     def database_url_string(self) -> str:
-        if self.DATABASE_URL:
-            return self.DATABASE_URL
         url = self.database_url
-        assert isinstance(url, URL)
-        return url.render_as_string(hide_password=False)
+        if isinstance(url, URL):
+            return url.render_as_string(hide_password=False)
+        return url
 
 
 settings = Settings()  # type: ignore
