@@ -3,14 +3,15 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 
 from app.config import settings
 
-is_sqlite = False
-connect_args = {"check_same_thread": False} if is_sqlite else {}
-engine = create_engine(
-    settings.database_url, 
-    connect_args=connect_args,
-    pool_pre_ping=True,
-    pool_recycle=300,
-)
+is_sqlite = settings.database_url_string.startswith("sqlite")
+if is_sqlite:
+    engine = create_engine(settings.database_url, connect_args={"check_same_thread": False})
+else:
+    engine = create_engine(
+        settings.database_url,
+        pool_pre_ping=True,
+        pool_recycle=300,
+    )
 
 if is_sqlite:
     @event.listens_for(engine, "connect")
