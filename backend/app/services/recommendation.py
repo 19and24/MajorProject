@@ -7,7 +7,7 @@ from app.crud import recommendation as recommendation_crud
 from app.models.fridge_item import FridgeItem
 from app.models.recipe import Recipe
 from app.schemas.recommendation import RecommendRecipesRequest
-from app.services import external_search
+from app.services import ai_recommendation, external_search
 
 EXPIRING_THRESHOLD_DAYS = 3
 
@@ -206,10 +206,41 @@ def recommend_recipes(db: Session, request: RecommendRecipesRequest) -> dict:
     else:
         scored.sort(key=lambda r: -r["score"])
 
-    recommendations = scored[: request.limit]
+    selected_ai_context = [
+        {
+            "name": item.ingredient.name,
+            "category": item.ingredient.category,
+            "quantity": float(item.quantity),
+            "unit": item.unit,
+            "status": stock_status(item.deadline, now),
+            "daysUntilDeadline": _days_until(item.deadline, now),
+        }
+        for item in active_items
+    ]
+    ai_pool = scored[: ai_recommendation.AI_MAX_CANDIDATES]
+    ai_ranked = ai_recommendation.rerank_recipes(
+        selected_items=selected_ai_context,
+        candidates=ai_pool,
+        prioritize_expiring=request.prioritize_expiring,
+        limit=min(request.limit, len(ai_pool)),
+    )
+
+    if ai_ranked is not None:
+        recommendations = list(ai_ranked)
+        if request.limit > len(recommendations):
+            seen_ids = {row["recipe"]["id"] for row in recommendations}
+            for row in scored[len(ai_pool) :]:
+                if len(recommendations) >= request.limit:
+                    break
+                if row["recipe"]["id"] not in seen_ids:
+                    recommendations.append(row)
+        recommendation_mode = "AI_RANKED"
+    else:
+        recommendations = scored[: request.limit]
+        recommendation_mode = "RULE_BASED_FALLBACK"
 
     return {
         "selectedFridgeItems": selected_summary,
         "recommendations": recommendations,
-        "recommendationMode": "RULE_BASED_FALLBACK",
+        "recommendationMode": recommendation_mode,
     }
