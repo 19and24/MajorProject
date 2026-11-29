@@ -33,3 +33,5 @@ services:
         sync: false
       - key: DATABASE_SSL_CA
         value: /etc/ssl/certs/ca-certificates.crt
+      - key: GEMINI_API_KEY
+        sync: false
