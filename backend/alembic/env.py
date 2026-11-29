@@ -42,9 +42,10 @@ def run_migrations_offline() -> None:
     script output.
 
     """
-    url = config.set_main_option(
+    url = settings.database_url_string
+    config.set_main_option(
         "sqlalchemy.url",
-        settings.DATABASE_URL,
+        url.replace("%", "%%"),
     )
 
     context.configure(
@@ -68,7 +69,7 @@ def run_migrations_online() -> None:
 
     configuration = config.get_section(config.config_ini_section)
 
-    configuration["sqlalchemy.url"] = settings.DATABASE_URL
+    configuration["sqlalchemy.url"] = settings.database_url_string
 
     connectable = engine_from_config(
         configuration,
