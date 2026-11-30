@@ -64,7 +64,10 @@ private sealed interface Overlay {
 }
 
 @Composable
-fun CleanOutFridgeApp(viewModel: FoodViewModel = viewModel()) {
+fun CleanOutFridgeApp(
+    openNotificationsSignal: Int = 0,
+    viewModel: FoodViewModel = viewModel(),
+) {
     val context = LocalContext.current
     var tab by remember { mutableStateOf(Tab.HOME) }
     var addFullScreen by remember { mutableStateOf(false) }
@@ -72,6 +75,12 @@ fun CleanOutFridgeApp(viewModel: FoodViewModel = viewModel()) {
     var notifyHour by remember { mutableIntStateOf(NotificationSettings.getNotifyHour(context)) }
     var showPermissionDialog by remember { mutableStateOf(false) }
     var notificationRefreshTrigger by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(openNotificationsSignal) {
+        if (openNotificationsSignal > 0 && overlayStack.lastOrNull() != Overlay.Notifications) {
+            overlayStack = listOf(Overlay.Notifications)
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),

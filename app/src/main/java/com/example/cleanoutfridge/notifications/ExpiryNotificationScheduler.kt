@@ -31,6 +31,7 @@ object ExpiryNotificationScheduler {
     const val EXTRA_NOTIFICATION_ID = "notification_id"
     const val EXTRA_TITLE = "title"
     const val EXTRA_CONTENT = "content"
+    const val EXTRA_OPEN_NOTIFICATIONS = "open_notifications"
 
     /** Pure calculation for future D-3 / D-1 / D-0 notification triggers, testable on the JVM. */
     fun computeItemTriggers(
@@ -165,7 +166,8 @@ object ExpiryNotificationScheduler {
         if (!hasNotificationPermission(appContext)) return
 
         val launchIntent = Intent(appContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_NOTIFICATIONS, true)
         }
         val contentPending = PendingIntent.getActivity(
             appContext,
