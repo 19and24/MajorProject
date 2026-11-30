@@ -6,21 +6,26 @@ from app.core.responses import api_error, pagination
 from app.crud import fridge_item as fridge_item_crud
 from app.crud import notification as notification_crud
 from app.models.notification import Notification
-from app.schemas.notification import NotificationCreate, NotificationUpdate
+from app.schemas.notification import NotificationCreate, NotificationUpdate, TestNotificationCreate
 
 
 def serialize_list_item(notification: Notification) -> dict:
     fridge_item = notification.fridge_item
     return {
         "id": notification.id,
-        "fridgeItem": {
-            "id": fridge_item.id,
-            "ingredientName": fridge_item.display_name,
-        },
+        "fridgeItem": (
+            {
+                "id": fridge_item.id,
+                "ingredientName": fridge_item.display_name,
+            }
+            if fridge_item is not None
+            else None
+        ),
         "title": notification.title,
         "content": notification.content,
         "notifyTime": notification.notify_time,
         "sent": notification.sent,
+        "read": bool(notification.is_read),
     }
 
 
@@ -28,22 +33,27 @@ def serialize_detail(notification: Notification) -> dict:
     fridge_item = notification.fridge_item
     return {
         "id": notification.id,
-        "fridgeItem": {
-            "id": fridge_item.id,
-            "ingredient": (
-                {
-                    "id": fridge_item.ingredient.id,
-                    "name": fridge_item.ingredient.name,
-                }
-                if fridge_item.ingredient is not None
-                else None
-            ),
-            "deadline": fridge_item.deadline,
-        },
+        "fridgeItem": (
+            {
+                "id": fridge_item.id,
+                "ingredient": (
+                    {
+                        "id": fridge_item.ingredient.id,
+                        "name": fridge_item.ingredient.name,
+                    }
+                    if fridge_item.ingredient is not None
+                    else None
+                ),
+                "deadline": fridge_item.deadline,
+            }
+            if fridge_item is not None
+            else None
+        ),
         "title": notification.title,
         "content": notification.content,
         "notifyTime": notification.notify_time,
         "sent": notification.sent,
+        "read": bool(notification.is_read),
     }
 
 
@@ -55,6 +65,7 @@ def serialize_created(notification: Notification) -> dict:
         "content": notification.content,
         "notifyTime": notification.notify_time,
         "sent": notification.sent,
+        "read": bool(notification.is_read),
     }
 
 
@@ -105,6 +116,28 @@ def update_notification(db: Session, notification_id: int, body: NotificationUpd
 
 def delete_notification(db: Session, notification_id: int) -> None:
     notification_crud.delete(db, require_notification(db, notification_id))
+
+
+def create_test_notification(db: Session, body: TestNotificationCreate) -> dict:
+    if body.fridge_item_id is not None:
+        require_fridge_item(db, body.fridge_item_id)
+    notification = notification_crud.create(
+        db,
+        {
+            "fridge_item_id": body.fridge_item_id,
+            "title": body.title,
+            "content": body.content,
+            "notify_time": datetime.now(),
+            "sent": True,
+            "is_read": False,
+        },
+    )
+    return serialize_list_item(notification)
+
+
+def mark_all_received_read(db: Session) -> dict:
+    updated_count = notification_crud.mark_all_received_read(db, now=datetime.now())
+    return {"updatedCount": updated_count}
 
 
 def create_default_notifications(db: Session, fridge_item_id: int, *,

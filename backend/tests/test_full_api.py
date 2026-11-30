@@ -303,6 +303,40 @@ class FullApiTest(unittest.TestCase):
         self.assertTrue(data["expiringSoonCount"] >= 1)
         self.assertIsInstance(data["expiringItems"], list)
         self.assertIsInstance(data["recommendedRecipes"], list)
+        self.assertEqual(data["unreadNotificationCount"], 0)
+
+    def test_test_notification_and_read_tracking(self):
+        # Create two DB-backed test notifications (unread and received immediately)
+        t1 = self.client.post("/api/v1/notifications/test", json={
+            "title": "테스트 알림 1",
+            "content": "DB 저장 확인",
+        })
+        self.assertEqual(t1.status_code, 201)
+        d1 = t1.json()["data"]
+        self.assertFalse(d1["read"])
+        self.assertIsNone(d1["fridgeItem"])
+
+        t2 = self.client.post("/api/v1/notifications/test", json={"title": "테스트 알림 2"})
+        self.assertEqual(t2.status_code, 201)
+
+        dash1 = self.client.get("/api/v1/dashboard").json()["data"]
+        self.assertEqual(dash1["unreadNotificationCount"], 2)
+
+        # Mark one as read via PATCH
+        patch_res = self.client.patch(f"/api/v1/notifications/{d1['id']}", json={"read": True})
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertTrue(patch_res.json()["data"]["read"])
+
+        dash2 = self.client.get("/api/v1/dashboard").json()["data"]
+        self.assertEqual(dash2["unreadNotificationCount"], 1)
+
+        # Mark remaining received notifications as read via POST /read-all
+        read_all_res = self.client.post("/api/v1/notifications/read-all")
+        self.assertEqual(read_all_res.status_code, 200)
+        self.assertEqual(read_all_res.json()["data"]["updatedCount"], 1)
+
+        dash3 = self.client.get("/api/v1/dashboard").json()["data"]
+        self.assertEqual(dash3["unreadNotificationCount"], 0)
 
 
 if __name__ == "__main__":

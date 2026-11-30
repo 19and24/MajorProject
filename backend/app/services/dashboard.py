@@ -62,6 +62,7 @@ def get_dashboard(db: Session) -> dict:
         "expiringSoonCount": dashboard_crud.count_expiring(db, now=now, threshold=threshold),
         "expiredCount": dashboard_crud.count_expired(db, now=now),
         "upcomingNotificationCount": dashboard_crud.count_upcoming_notifications(db, now=now),
+        "unreadNotificationCount": dashboard_crud.count_unread_notifications(db, now=now),
         "expiringItems": [_serialize_expiring_row(item, now=now) for item in expiring_items],
         "recommendedRecipes": recommended_recipes,
     }

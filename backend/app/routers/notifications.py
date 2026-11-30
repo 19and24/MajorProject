@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.responses import success
 from app.dependencies import get_db
-from app.schemas.notification import NotificationCreate, NotificationUpdate
+from app.schemas.notification import NotificationCreate, NotificationUpdate, TestNotificationCreate
 from app.services import notification as notification_service
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -26,6 +26,19 @@ def list_notifications(
         page=page, size=size,
     )
     return success(data)
+
+
+@router.post("/test", status_code=status.HTTP_201_CREATED)
+def create_test_notification(
+    body: TestNotificationCreate = TestNotificationCreate(),
+    db: Session = Depends(get_db),
+):
+    return success(notification_service.create_test_notification(db, body))
+
+
+@router.post("/read-all")
+def mark_all_received_read(db: Session = Depends(get_db)):
+    return success(notification_service.mark_all_received_read(db))
 
 
 @router.get("/{notification_id}")

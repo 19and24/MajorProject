@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import asc, func, select
+from sqlalchemy import asc, func, select, update as sa_update
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.notification import Notification
@@ -79,3 +79,13 @@ def update(db: Session, notification: Notification, changes: dict[str, Any]) -> 
 def delete(db: Session, notification: Notification) -> None:
     db.delete(notification)
     db.commit()
+
+
+def mark_all_received_read(db: Session, *, now: datetime) -> int:
+    result = db.execute(
+        sa_update(Notification)
+        .where(Notification.notify_time <= now, Notification.is_read.is_(False))
+        .values(is_read=True)
+    )
+    db.commit()
+    return result.rowcount or 0

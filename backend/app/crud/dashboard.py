@@ -43,3 +43,12 @@ def count_upcoming_notifications(db: Session, *, now: datetime) -> int:
             Notification.notify_time >= now,
         )
     ) or 0
+
+
+def count_unread_notifications(db: Session, *, now: datetime) -> int:
+    return db.scalar(
+        select(func.count()).select_from(Notification).where(
+            Notification.is_read.is_(False),
+            Notification.notify_time <= now,
+        )
+    ) or 0

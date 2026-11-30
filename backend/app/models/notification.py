@@ -1,4 +1,4 @@
-from sqlalchemy import String, Text, DateTime, Boolean, ForeignKey
+from sqlalchemy import String, Text, DateTime, Boolean, ForeignKey, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from datetime import datetime
@@ -14,9 +14,9 @@ class Notification(Base):
         autoincrement=True,
     )
 
-    fridge_item_id: Mapped[int] = mapped_column(
+    fridge_item_id: Mapped[int | None] = mapped_column(
         ForeignKey("fridge_item.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
     )
 
     title: Mapped[str] = mapped_column(
@@ -35,6 +35,14 @@ class Notification(Base):
     sent: Mapped[bool] = mapped_column(
         Boolean,
         default=False,
+    )
+
+    is_read: Mapped[bool] = mapped_column(
+        "is_read",
+        Boolean,
+        default=False,
+        nullable=False,
+        server_default=text("0"),
     )
 
     fridge_item = relationship("FridgeItem", back_populates="notifications")
