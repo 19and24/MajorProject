@@ -258,7 +258,7 @@ def run_preflight() -> int:
     print(f"  OK: Parsed {len(iter_nodes(root))} UI nodes")
 
     print("[4/4] Checking DemoClipboardReceiver broadcast...")
-    b64 = base64.b64encode("대파".encode("utf-8")).decode("ascii")
+    b64 = base64.b64encode("양파".encode("utf-8")).decode("ascii")
     res = run_adb("shell", "am", "broadcast", "-n", CLIPBOARD_RECEIVER, "--es", "text_b64", b64)
     out = res.stdout.decode("utf-8", errors="replace").strip()
     print(f"  OK: {out}")
@@ -291,6 +291,21 @@ def step_notifications(screen: tuple[int, int], delay: float) -> None:
     tap_node(label="Back from notifications", delay=delay, content_desc="뒤로")
 
 
+def step_ocr(delay: float) -> None:
+    print("\n=== OCR Scan Tour (Camera + Manual Handoff) ===")
+    tap_node(label="Add FAB", delay=delay, content_desc="추가")
+    tap_node(label="Bulk OCR scan card", delay=delay, text="일괄 등록")
+    tap_node(label="Take photo option", delay=delay, text="사진 찍기")
+    while True:
+        answer = input(
+            "\n[수동 OCR] 사진 촬영 → AI 인식 확인 → 냉장고에 추가까지 완료한 뒤 Enter(또는 y)를 누르세요: "
+        ).strip().lower()
+        if answer in ("", "y", "yes"):
+            break
+        print("  계속하려면 Enter 또는 y를 입력해주세요.")
+    time.sleep(delay)
+
+
 def step_add(screen: tuple[int, int], delay: float, item_name: str, ime: str) -> None:
     print("\n=== Add Screen Tour ===")
     tap_node(label="Add FAB", delay=delay, content_desc="추가")
@@ -306,7 +321,7 @@ def step_add(screen: tuple[int, int], delay: float, item_name: str, ime: str) ->
         text=item_name,
         class_name="android.widget.TextView",
     )
-    tap_node(label="Unit preset '단'", delay=delay, required=False, text="단")
+    tap_node(label="Unit preset '개'", delay=delay, required=False, text="개")
     scroll_and_tap(screen, label="Submit add item", delay=2.5, text_contains="추가하기")
 
 
@@ -369,13 +384,18 @@ def main() -> int:
     )
     parser.add_argument(
         "--scenario",
-        choices=["full", "home", "notifications", "add", "fridge", "stats", "cleanout"],
+        choices=["full", "home", "notifications", "ocr", "add", "fridge", "stats", "cleanout"],
         default="full",
         help="Which demo scenario to run (default: full).",
     )
     parser.add_argument("--countdown", type=int, default=5, help="Seconds before starting UI interactions.")
     parser.add_argument("--delay", type=float, default=1.5, help="Pause in seconds after each tap.")
-    parser.add_argument("--item-name", default="대파", help="Korean ingredient name used in the Add demo.")
+    parser.add_argument("--item-name", default="양파", help="Korean ingredient name used in the Add demo.")
+    parser.add_argument(
+        "--skip-ocr",
+        action="store_true",
+        help="Skip the manual camera OCR step during the 'full' scenario.",
+    )
     parser.add_argument(
         "--ime",
         choices=["clipboard", "adbkeyboard"],
@@ -404,6 +424,8 @@ def main() -> int:
         step_home(screen, args.delay)
     if args.scenario in ("full", "notifications"):
         step_notifications(screen, args.delay)
+    if args.scenario == "ocr" or (args.scenario == "full" and not args.skip_ocr):
+        step_ocr(args.delay)
     if args.scenario in ("full", "add"):
         step_add(screen, args.delay, args.item_name, args.ime)
     if args.scenario in ("full", "fridge"):
