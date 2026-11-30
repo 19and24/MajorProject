@@ -42,7 +42,7 @@ import com.example.cleanoutfridge.ui.theme.FoodColors
 @Composable
 fun CategoryGrid(selectedId: String, onSelect: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CATEGORIES.chunked(5).forEach { row ->
+        CATEGORIES.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { cat ->
                     val selected = selectedId == cat.id
@@ -59,7 +59,7 @@ fun CategoryGrid(selectedId: String, onSelect: (String) -> Unit) {
                         Text(cat.emoji, fontSize = 20.sp)
                         Text(
                             cat.label,
-                            fontSize = 9.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (selected) FoodColors.primary else FoodColors.mutedForeground,
                             maxLines = 1,

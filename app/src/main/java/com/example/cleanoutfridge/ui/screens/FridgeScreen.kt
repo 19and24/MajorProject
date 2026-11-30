@@ -296,7 +296,7 @@ private fun FridgeItemDetailEditSheet(
     var emoji by remember(item.id) { mutableStateOf(item.emoji.ifBlank { emojiForCategory(initialCatId) }) }
     var quantityText by remember(item.id) { mutableStateOf(formatQuantity(item.quantity)) }
     var unit by remember(item.id) { mutableStateOf(item.unit?.ifBlank { "개" } ?: "개") }
-    var expiryDate by remember(item.id) { mutableStateOf(item.expiryDate) }
+    var expiryDate by remember(item.id) { mutableStateOf(normalizeIsoDate(item.expiryDate) ?: item.expiryDate.take(10)) }
     var starred by remember(item.id) { mutableStateOf(item.starred) }
 
     var linkedIngredientId by remember(item.id) { mutableStateOf(item.ingredientId) }
