@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.cleanoutfridge.data.remote.ApiException
 import com.example.cleanoutfridge.data.remote.NetworkUnavailableException
 import com.example.cleanoutfridge.data.remote.dto.CreateFridgeItemRequest
+import com.example.cleanoutfridge.data.remote.dto.UpdateFridgeItemRequest
 import com.example.cleanoutfridge.data.repository.FridgeItemRepository
 import com.example.cleanoutfridge.model.FoodItem
 import kotlinx.coroutines.launch
@@ -72,6 +73,31 @@ class FoodViewModel(
                         )
                     }
                 }
+                refresh()
+            } catch (e: Exception) {
+                uiState = FoodUiState.Error(e.toUserMessage())
+            }
+        }
+    }
+
+    fun updateItem(item: FoodItem, clearIngredientLink: Boolean = false) {
+        val fridgeItemId = item.id.toIntOrNull() ?: return
+        viewModelScope.launch {
+            try {
+                fridgeItemRepository.updateFridgeItem(
+                    fridgeItemId = fridgeItemId,
+                    request = UpdateFridgeItemRequest(
+                        ingredientId = item.ingredientId.takeIf { it > 0 && !clearIngredientLink },
+                        clearIngredient = clearIngredientLink,
+                        name = item.name.trim(),
+                        category = item.category,
+                        emoji = item.emoji,
+                        quantity = item.quantity,
+                        unit = item.unit?.trim()?.ifBlank { "개" } ?: "개",
+                        deadline = item.expiryDate,
+                        starred = item.starred,
+                    ),
+                )
                 refresh()
             } catch (e: Exception) {
                 uiState = FoodUiState.Error(e.toUserMessage())

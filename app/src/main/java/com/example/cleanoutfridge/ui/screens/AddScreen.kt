@@ -13,8 +13,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -87,14 +85,19 @@ import com.example.cleanoutfridge.data.remote.dto.IngredientDto
 import com.example.cleanoutfridge.data.remote.dto.VisionScanItemDto
 import com.example.cleanoutfridge.data.repository.IngredientRepository
 import com.example.cleanoutfridge.data.repository.VisionRepository
-import com.example.cleanoutfridge.model.CATEGORIES
 import com.example.cleanoutfridge.model.FoodItem
 import com.example.cleanoutfridge.model.addDays
 import com.example.cleanoutfridge.model.categoryById
+import com.example.cleanoutfridge.model.emojiForCategory
 import com.example.cleanoutfridge.model.fmtDate
 import com.example.cleanoutfridge.model.isValidIsoDate
+import com.example.cleanoutfridge.model.normalizeCategoryForForm
 import com.example.cleanoutfridge.model.normalizeIsoDate
 import com.example.cleanoutfridge.model.today
+import com.example.cleanoutfridge.ui.components.CategoryGrid
+import com.example.cleanoutfridge.ui.components.DateField
+import com.example.cleanoutfridge.ui.components.IngredientSuggestionSection
+import com.example.cleanoutfridge.ui.components.QuantityUnitFields
 import com.example.cleanoutfridge.ui.theme.AppFonts
 import com.example.cleanoutfridge.ui.theme.FoodColors
 import kotlinx.coroutines.delay
@@ -114,17 +117,20 @@ private data class DetectedItem(
     val expiryDate: String,
     val selected: Boolean,
     val editOpen: Boolean,
+    val quantityText: String = "1",
+    val unit: String = "개",
     val ingredientId: Int = 0,
     val linkedIngredientName: String? = null,
 )
 
 private fun VisionScanItemDto.toDetectedItem(index: Int): DetectedItem {
-    val cat = categoryById(category)
+    val cat = normalizeCategoryForForm(category)
+    val resolvedCategory = cat?.id ?: "기타"
     return DetectedItem(
         id = "det-$index",
         name = name,
-        category = if (cat != null) category else "기타",
-        emoji = emoji.ifBlank { cat?.emoji ?: "🍱" },
+        category = resolvedCategory,
+        emoji = emoji.ifBlank { cat?.emoji ?: emojiForCategory(resolvedCategory) },
         confidence = confidence,
         expiryDate = addDays(expiryDays),
         selected = true,
@@ -182,6 +188,8 @@ fun AddScreen(
     var formName by remember { mutableStateOf("") }
     var formCategory by remember { mutableStateOf("유제품") }
     var formEmoji by remember { mutableStateOf("🥛") }
+    var formQuantity by remember { mutableStateOf("1") }
+    var formUnit by remember { mutableStateOf("개") }
     var formExpiry by remember { mutableStateOf(addDays(7)) }
     var selectedIngredient by remember { mutableStateOf<IngredientDto?>(null) }
     var ingredientSuggestions by remember { mutableStateOf<List<IngredientDto>>(emptyList()) }
@@ -285,6 +293,8 @@ fun AddScreen(
             formName = ""
             formCategory = "유제품"
             formEmoji = "🥛"
+            formQuantity = "1"
+            formUnit = "개"
             formExpiry = addDays(7)
             selectedIngredient = null
             ingredientSuggestions = emptyList()
@@ -322,10 +332,18 @@ fun AddScreen(
                         val cat = categoryById(catId)
                         detected[idx] = detected[idx].copy(
                             category = catId,
-                            emoji = cat?.emoji ?: "🍱",
+                            emoji = cat?.emoji ?: emojiForCategory(catId),
                             expiryDate = addDays(cat?.defaultDays ?: 7),
                         )
                     }
+                },
+                onUpdateQuantity = { id, qty ->
+                    val idx = detected.indexOfFirst { it.id == id }
+                    if (idx >= 0) detected[idx] = detected[idx].copy(quantityText = qty)
+                },
+                onUpdateUnit = { id, unit ->
+                    val idx = detected.indexOfFirst { it.id == id }
+                    if (idx >= 0) detected[idx] = detected[idx].copy(unit = unit)
                 },
                 onUpdateName = { id, name ->
                     val idx = detected.indexOfFirst { it.id == id }
@@ -343,9 +361,12 @@ fun AddScreen(
                     val idx = detected.indexOfFirst { it.id == id }
                     if (idx >= 0) {
                         val current = detected[idx]
+                        val matchedCat = normalizeCategoryForForm(dto?.category)
                         detected[idx] = current.copy(
                             name = dto?.name ?: current.name,
-                            emoji = dto?.emoji?.takeIf { it.isNotBlank() } ?: current.emoji,
+                            category = matchedCat?.id ?: current.category,
+                            emoji = matchedCat?.emoji ?: dto?.emoji?.takeIf { it.isNotBlank() } ?: current.emoji,
+                            expiryDate = if (matchedCat != null) addDays(matchedCat.defaultDays) else current.expiryDate,
                             ingredientId = dto?.id ?: 0,
                             linkedIngredientName = dto?.name,
                         )
@@ -371,6 +392,7 @@ fun AddScreen(
                 onRescan = { detected.clear(); phase = ScanPhase.IDLE; showSourcePicker = true },
                 onConfirmAll = {
                     detected.filter { it.selected && it.name.isNotBlank() }.forEach {
+                        val qty = it.quantityText.trim().toDoubleOrNull()?.takeIf { q -> q > 0.0 } ?: 1.0
                         onAdd(
                             FoodItem(
                                 id = UUID.randomUUID().toString(),
@@ -380,7 +402,8 @@ fun AddScreen(
                                 expiryDate = normalizeIsoDate(it.expiryDate) ?: addDays(7),
                                 emoji = it.emoji,
                                 addedDate = today(),
-                                unit = "개",
+                                quantity = qty,
+                                unit = it.unit.trim().ifBlank { "개" },
                             ),
                         )
                     }
@@ -401,22 +424,35 @@ fun AddScreen(
                     selectedIngredient = dto
                     if (dto != null) {
                         formName = dto.name
-                        if (!dto.emoji.isNullOrBlank()) formEmoji = dto.emoji
+                        val matchedCat = normalizeCategoryForForm(dto.category)
+                        if (matchedCat != null) {
+                            formCategory = matchedCat.id
+                            formEmoji = matchedCat.emoji
+                            formExpiry = addDays(matchedCat.defaultDays)
+                        } else {
+                            formEmoji = dto.emoji?.takeIf { it.isNotBlank() } ?: emojiForCategory(dto.category)
+                        }
                     }
                 },
                 formCategory = formCategory,
                 formEmoji = formEmoji,
+                formQuantity = formQuantity,
+                formUnit = formUnit,
                 formExpiry = formExpiry,
                 onCategorySelect = { id ->
                     val cat = categoryById(id)
                     formCategory = id
-                    formEmoji = cat?.emoji ?: "🍱"
+                    formEmoji = cat?.emoji ?: emojiForCategory(id)
                     formExpiry = addDays(cat?.defaultDays ?: 7)
                 },
+                onQuantityChange = { formQuantity = it },
+                onUnitChange = { formUnit = it },
                 onExpiryChange = { formExpiry = it },
                 manualSuccess = manualSuccess,
                 onSubmit = {
                     val normalizedExpiry = normalizeIsoDate(formExpiry) ?: return@IdlePhase
+                    val qty = formQuantity.trim().toDoubleOrNull()?.takeIf { it > 0.0 } ?: return@IdlePhase
+                    val unit = formUnit.trim().ifBlank { return@IdlePhase }
                     if (formName.isNotBlank()) {
                         onAdd(
                             FoodItem(
@@ -427,7 +463,8 @@ fun AddScreen(
                                 expiryDate = normalizedExpiry,
                                 emoji = formEmoji,
                                 addedDate = today(),
-                                unit = "개",
+                                quantity = qty,
+                                unit = unit,
                             ),
                         )
                         manualSuccess = true
@@ -557,6 +594,8 @@ private fun ResultsPhase(
     onToggleEdit: (String) -> Unit,
     onUpdateDate: (String, String) -> Unit,
     onUpdateCategory: (String, String) -> Unit,
+    onUpdateQuantity: (String, String) -> Unit,
+    onUpdateUnit: (String, String) -> Unit,
     onUpdateName: (String, String) -> Unit,
     onSelectDetectedIngredient: (String, IngredientDto?) -> Unit,
     ingredientRepository: IngredientRepository,
@@ -565,8 +604,13 @@ private fun ResultsPhase(
     onRescan: () -> Unit,
     onConfirmAll: () -> Unit,
 ) {
-    val selectedCount = detected.count { it.selected && it.name.isNotBlank() }
-    val allSelectedDatesValid = detected.filter { it.selected && it.name.isNotBlank() }.all { isValidIsoDate(it.expiryDate) }
+    val selectedItems = detected.filter { it.selected && it.name.isNotBlank() }
+    val selectedCount = selectedItems.size
+    val allSelectedValid = selectedItems.all {
+        isValidIsoDate(it.expiryDate) &&
+            (it.quantityText.trim().toDoubleOrNull()?.let { q -> q > 0.0 } == true) &&
+            it.unit.isNotBlank()
+    }
     val allSelected = detected.isNotEmpty() && detected.all { it.selected }
 
     Column(modifier = Modifier.fillMaxSize().background(FoodColors.background)) {
@@ -616,6 +660,8 @@ private fun ResultsPhase(
                     onToggleEdit = onToggleEdit,
                     onUpdateDate = onUpdateDate,
                     onUpdateCategory = onUpdateCategory,
+                    onUpdateQuantity = onUpdateQuantity,
+                    onUpdateUnit = onUpdateUnit,
                     onUpdateName = onUpdateName,
                     onSelectIngredient = onSelectDetectedIngredient,
                     onDelete = onDeleteDetected,
@@ -673,7 +719,7 @@ private fun ResultsPhase(
             }
             Button(
                 onClick = onConfirmAll,
-                enabled = selectedCount > 0 && allSelectedDatesValid && !bulkSuccess,
+                enabled = selectedCount > 0 && allSelectedValid && !bulkSuccess,
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (bulkSuccess) FoodColors.primaryDark else FoodColors.primary,
@@ -703,6 +749,8 @@ private fun DetectedItemRow(
     onToggleEdit: (String) -> Unit,
     onUpdateDate: (String, String) -> Unit,
     onUpdateCategory: (String, String) -> Unit,
+    onUpdateQuantity: (String, String) -> Unit,
+    onUpdateUnit: (String, String) -> Unit,
     onUpdateName: (String, String) -> Unit,
     onSelectIngredient: (String, IngredientDto?) -> Unit,
     onDelete: (String) -> Unit,
@@ -837,6 +885,15 @@ private fun DetectedItemRow(
                 Spacer(Modifier.height(8.dp))
                 CategoryGrid(selectedId = item.category, onSelect = { onUpdateCategory(item.id, it) })
                 Spacer(Modifier.height(16.dp))
+                Text("수량 · 단위", fontFamily = AppFonts.nunito, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = FoodColors.mutedForeground)
+                Spacer(Modifier.height(8.dp))
+                QuantityUnitFields(
+                    quantityText = item.quantityText,
+                    unit = item.unit,
+                    onQuantityChange = { onUpdateQuantity(item.id, it) },
+                    onUnitChange = { onUpdateUnit(item.id, it) },
+                )
+                Spacer(Modifier.height(16.dp))
                 Text("유통기한", fontFamily = AppFonts.nunito, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = FoodColors.mutedForeground)
                 Spacer(Modifier.height(8.dp))
                 DateField(value = item.expiryDate, onValueChange = { onUpdateDate(item.id, it) })
@@ -854,8 +911,12 @@ private fun IdlePhase(
     onSelectSuggestion: (IngredientDto?) -> Unit,
     formCategory: String,
     formEmoji: String,
+    formQuantity: String,
+    formUnit: String,
     formExpiry: String,
     onCategorySelect: (String) -> Unit,
+    onQuantityChange: (String) -> Unit,
+    onUnitChange: (String) -> Unit,
     onExpiryChange: (String) -> Unit,
     manualSuccess: Boolean,
     onSubmit: () -> Unit,
@@ -982,13 +1043,25 @@ private fun IdlePhase(
                     CategoryGrid(selectedId = formCategory, onSelect = onCategorySelect)
                 }
                 Column {
+                    Text("수량 · 단위", fontFamily = AppFonts.nunito, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = FoodColors.foreground)
+                    Spacer(Modifier.height(8.dp))
+                    QuantityUnitFields(
+                        quantityText = formQuantity,
+                        unit = formUnit,
+                        onQuantityChange = onQuantityChange,
+                        onUnitChange = onUnitChange,
+                        containerColor = FoodColors.card,
+                    )
+                }
+                Column {
                     Text("유통기한", fontFamily = AppFonts.nunito, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = FoodColors.foreground)
                     Spacer(Modifier.height(8.dp))
-                    DateField(value = formExpiry, onValueChange = onExpiryChange)
+                    DateField(value = formExpiry, onValueChange = onExpiryChange, containerColor = FoodColors.card)
                 }
+                val isQuantityValid = formQuantity.trim().toDoubleOrNull()?.let { it > 0.0 } == true
                 Button(
                     onClick = onSubmit,
-                    enabled = formName.isNotBlank() && isValidIsoDate(formExpiry) && !manualSuccess,
+                    enabled = formName.isNotBlank() && isQuantityValid && formUnit.isNotBlank() && isValidIsoDate(formExpiry) && !manualSuccess,
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (manualSuccess) FoodColors.primaryDark else FoodColors.primary,
@@ -1009,134 +1082,6 @@ private fun IdlePhase(
 
         item { Spacer(Modifier.height(24.dp)) }
     }
-}
-
-@Composable
-private fun CategoryGrid(selectedId: String, onSelect: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CATEGORIES.chunked(5).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { cat ->
-                    val selected = selectedId == cat.id
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (selected) FoodColors.primarySoft else FoodColors.muted)
-                            .border(2.dp, if (selected) FoodColors.primary else Color.Transparent, RoundedCornerShape(16.dp))
-                            .clickable { onSelect(cat.id) }
-                            .padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(cat.emoji, fontSize = 20.sp)
-                        Text(
-                            cat.label, fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
-                            color = if (selected) FoodColors.primary else FoodColors.mutedForeground,
-                            maxLines = 1, textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun IngredientSuggestionSection(
-    linkedName: String?,
-    suggestions: List<IngredientDto>,
-    onSelect: (IngredientDto) -> Unit,
-    onClearLink: () -> Unit,
-) {
-    if (linkedName != null) {
-        Row(
-            modifier = Modifier
-                .padding(top = 8.dp)
-                .clip(CircleShape)
-                .background(FoodColors.primarySoft)
-                .border(1.dp, FoodColors.primary, CircleShape)
-                .clickable { onClearLink() }
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                "연결된 표준 식재료: $linkedName",
-                fontFamily = AppFonts.dmSans,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = FoodColors.primary,
-            )
-            Icon(
-                Icons.Filled.Close,
-                contentDescription = "연결 해제",
-                tint = FoodColors.primary,
-                modifier = Modifier.size(14.dp),
-            )
-        }
-    } else if (suggestions.isNotEmpty()) {
-        Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "연결할 표준 식재료 추천 (선택)",
-                fontFamily = AppFonts.dmSans,
-                fontSize = 11.sp,
-                color = FoodColors.mutedForeground,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                suggestions.forEach { dto ->
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(FoodColors.card)
-                            .border(1.dp, FoodColors.border, CircleShape)
-                            .clickable { onSelect(dto) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(dto.emoji?.ifBlank { "🥗" } ?: "🥗", fontSize = 13.sp)
-                        Text(
-                            dto.name,
-                            fontFamily = AppFonts.dmSans,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = FoodColors.foreground,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DateField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier) {
-    val isInvalid = value.isNotEmpty() && !isValidIsoDate(value)
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        placeholder = { Text("YYYY-MM-DD") },
-        isError = isInvalid,
-        supportingText = if (isInvalid) {
-            { Text("YYYY-MM-DD 또는 8자리 숫자(예: 20261207)로 입력해주세요", fontSize = 11.sp) }
-        } else {
-            null
-        },
-        singleLine = true,
-        shape = RoundedCornerShape(16.dp),
-        textStyle = LocalTextStyle.current.copy(fontFamily = AppFonts.dmMono),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = FoodColors.primary,
-            unfocusedBorderColor = FoodColors.border,
-            focusedContainerColor = FoodColors.muted,
-            unfocusedContainerColor = FoodColors.muted,
-        ),
-        modifier = modifier.fillMaxWidth(),
-    )
 }
 
 private fun Exception.toScanErrorMessage(): String = when (this) {

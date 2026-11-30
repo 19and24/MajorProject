@@ -38,4 +38,16 @@ class FoodHelpersTest {
         assertEquals(0, getDays(""))
         assertEquals(0, getDays("2026-12"))
     }
+
+    @Test
+    fun categoryAndEmojiMappingsAreSeparatedAndConsistent() {
+        assertEquals("🥛", emojiForCategory("유제품"))
+        assertEquals("🥚", emojiForCategory("계란"))
+        assertEquals("🦐", emojiForCategory("해산물류"))
+        assertEquals("유제품", normalizeCategoryForForm("달걀/유제품")?.id)
+        assertEquals("계란", normalizeCategoryForForm("달걀")?.id)
+        assertEquals("채소", normalizeCategoryForForm("채소류")?.id)
+        assertEquals("1", formatQuantity(1.0))
+        assertEquals("2.5", formatQuantity(2.5))
+    }
 }

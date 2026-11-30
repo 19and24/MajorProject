@@ -68,6 +68,8 @@ fun CleanOutFridgeApp(viewModel: FoodViewModel = viewModel()) {
                         onRecipeClick = { recipeId -> push(Overlay.RecipeDetail(recipeId)) },
                         onOverlayBack = { pop() },
                         onAdd = viewModel::addItem,
+                        onUpdate = viewModel::updateItem,
+                        onToggleStar = viewModel::setStarred,
                         onDelete = viewModel::deleteItem,
                         onAddDone = { addFullScreen = false; tab = Tab.HOME },
                         onAddFullScreenChange = { addFullScreen = it },
@@ -91,6 +93,8 @@ private fun FoodContent(
     onRecipeClick: (Int) -> Unit,
     onOverlayBack: () -> Unit,
     onAdd: (FoodItem) -> Unit,
+    onUpdate: (FoodItem, Boolean) -> Unit,
+    onToggleStar: (String, Boolean) -> Unit,
     onDelete: (String) -> Unit,
     onAddDone: () -> Unit,
     onAddFullScreenChange: (Boolean) -> Unit,
@@ -106,7 +110,12 @@ private fun FoodContent(
                 onRecipesClick = onRecipeSearchClick,
                 onRecipeClick = onRecipeClick,
             )
-            Tab.FRIDGE -> FridgeScreen(items = items, onDelete = onDelete)
+            Tab.FRIDGE -> FridgeScreen(
+                items = items,
+                onUpdate = onUpdate,
+                onToggleStar = onToggleStar,
+                onDelete = onDelete,
+            )
             Tab.ADD -> AddScreen(
                 onAdd = onAdd,
                 onDone = onAddDone,

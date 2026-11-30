@@ -36,6 +36,11 @@ data class CreateFridgeItemRequest(
 /** §5.4 PATCH /fridge-items/{id} request body — all fields optional, only sent ones are updated. */
 @Serializable
 data class UpdateFridgeItemRequest(
+    val ingredientId: Int? = null,
+    val clearIngredient: Boolean = false,
+    val name: String? = null,
+    val category: String? = null,
+    val emoji: String? = null,
     val quantity: Double? = null,
     val unit: String? = null,
     val deadline: String? = null,

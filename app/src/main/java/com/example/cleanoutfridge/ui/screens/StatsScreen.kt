@@ -31,7 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cleanoutfridge.model.FoodItem
-import com.example.cleanoutfridge.model.categoryById
+import com.example.cleanoutfridge.model.emojiForCategory
 import com.example.cleanoutfridge.model.getDays
 import com.example.cleanoutfridge.ui.theme.AppFonts
 import com.example.cleanoutfridge.ui.theme.FoodColors
@@ -104,11 +104,10 @@ fun StatsScreen(items: List<FoodItem>, modifier: Modifier = Modifier) {
                         CategoryDonut(catCounts = catCounts)
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             catCounts.take(6).forEachIndexed { i, entry ->
-                                val cat = categoryById(entry.key)
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Box(modifier = Modifier.size(10.dp).background(FoodColors.pieColors[i % FoodColors.pieColors.size], RoundedCornerShape(50)))
                                     Text(
-                                        "${cat?.emoji ?: ""} ${entry.key}",
+                                        "${emojiForCategory(entry.key)} ${entry.key}",
                                         fontFamily = AppFonts.inter, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = FoodColors.foreground,
                                         modifier = Modifier.weight(1f),
                                     )
