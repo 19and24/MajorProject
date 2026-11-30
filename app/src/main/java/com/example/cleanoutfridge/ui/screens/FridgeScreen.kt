@@ -26,7 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Button
@@ -48,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cleanoutfridge.data.remote.dto.IngredientDto
@@ -63,11 +63,15 @@ import com.example.cleanoutfridge.model.normalizeCategoryForForm
 import com.example.cleanoutfridge.model.normalizeIsoDate
 import com.example.cleanoutfridge.ui.components.CategoryGrid
 import com.example.cleanoutfridge.ui.components.DateField
+import com.example.cleanoutfridge.ui.components.EmojiPickerDialog
+import com.example.cleanoutfridge.ui.components.EmojiPickerSquareButton
 import com.example.cleanoutfridge.ui.components.IngredientSuggestionSection
 import com.example.cleanoutfridge.ui.components.QuantityUnitFields
 import com.example.cleanoutfridge.ui.theme.AppFonts
 import com.example.cleanoutfridge.ui.theme.FoodColors
 import kotlinx.coroutines.delay
+
+private const val FILTER_STARRED = "__STARRED__"
 
 @Composable
 fun FridgeScreen(
@@ -77,16 +81,22 @@ fun FridgeScreen(
     onDelete: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var selectedFilter by remember { mutableStateOf<String?>(null) }
     var editingItem by remember { mutableStateOf<FoodItem?>(null) }
     val ingredientRepository = remember { IngredientRepository() }
 
+    val starredCount = remember(items) { items.count { it.starred } }
     val categoryCounts = remember(items) {
         items.groupingBy { it.category }.eachCount().entries.sortedByDescending { it.value }
     }
-    val filtered = remember(items, selectedCategory) {
-        items.filter { selectedCategory == null || it.category == selectedCategory }
-            .sortedBy { getDays(it.expiryDate) }
+    val filtered = remember(items, selectedFilter) {
+        items.filter {
+            when (selectedFilter) {
+                null -> true
+                FILTER_STARRED -> it.starred
+                else -> it.category == selectedFilter
+            }
+        }.sortedBy { getDays(it.expiryDate) }
     }
 
     Box(modifier = modifier.fillMaxSize().background(FoodColors.background)) {
@@ -110,7 +120,7 @@ fun FridgeScreen(
                 }
             }
 
-            if (categoryCounts.isNotEmpty()) {
+            if (items.isNotEmpty()) {
                 item {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 20.dp),
@@ -121,8 +131,19 @@ fun FridgeScreen(
                                 emoji = "🥗",
                                 label = "전체",
                                 count = items.size,
-                                selected = selectedCategory == null,
-                                onClick = { selectedCategory = null },
+                                selected = selectedFilter == null,
+                                onClick = { selectedFilter = null },
+                            )
+                        }
+                        item {
+                            CategoryCard(
+                                emoji = "⭐",
+                                label = "즐겨찾기",
+                                count = starredCount,
+                                selected = selectedFilter == FILTER_STARRED,
+                                onClick = {
+                                    selectedFilter = if (selectedFilter == FILTER_STARRED) null else FILTER_STARRED
+                                },
                             )
                         }
                         items(categoryCounts, key = { it.key }) { entry ->
@@ -130,8 +151,8 @@ fun FridgeScreen(
                                 emoji = emojiForCategory(entry.key),
                                 label = entry.key,
                                 count = entry.value,
-                                selected = selectedCategory == entry.key,
-                                onClick = { selectedCategory = if (selectedCategory == entry.key) null else entry.key },
+                                selected = selectedFilter == entry.key,
+                                onClick = { selectedFilter = if (selectedFilter == entry.key) null else entry.key },
                             )
                         }
                     }
@@ -150,7 +171,11 @@ fun FridgeScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            if (selectedCategory == null) "냉장고가 비어있어요" else "${selectedCategory} 카테고리에 재료가 없어요",
+                            when (selectedFilter) {
+                                null -> "냉장고가 비어있어요"
+                                FILTER_STARRED -> "즐겨찾기한 재료가 없어요"
+                                else -> "${selectedFilter} 카테고리에 재료가 없어요"
+                            },
                             color = FoodColors.mutedForeground,
                             fontFamily = AppFonts.inter,
                             fontSize = 13.sp,
@@ -163,6 +188,7 @@ fun FridgeScreen(
                         food = food,
                         days = getDays(food.expiryDate),
                         onClick = { editingItem = food },
+                        onToggleStar = { onToggleStar(food.id, !food.starred) },
                         onDelete = { onDelete(food.id) },
                         modifier = Modifier.padding(horizontal = 20.dp),
                     )
@@ -234,6 +260,7 @@ private fun FridgeFoodRow(
     food: FoodItem,
     days: Int,
     onClick: () -> Unit,
+    onToggleStar: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -258,22 +285,32 @@ private fun FridgeFoodRow(
             contentAlignment = Alignment.Center,
         ) { Text(food.emoji, fontSize = 20.sp) }
         Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(food.name, color = FoodColors.foreground, fontFamily = AppFonts.inter, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                if (food.starred) {
-                    Text("★", color = FoodColors.warn, fontSize = 12.sp)
-                }
-            }
+            Text(
+                food.name,
+                color = FoodColors.foreground,
+                fontFamily = AppFonts.inter,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Text(
                 "${food.category} · $quantityDisplay · ${fmtDate(food.expiryDate)}",
                 color = FoodColors.mutedForeground,
                 fontFamily = AppFonts.mono,
                 fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Text(daysLabel(days), color = accent, fontFamily = AppFonts.mono, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        IconButton(onClick = onClick) {
-            Icon(Icons.Filled.Edit, contentDescription = "상세 및 수정", tint = FoodColors.mutedForeground, modifier = Modifier.size(17.dp))
+        IconButton(onClick = onToggleStar) {
+            Icon(
+                imageVector = if (food.starred) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                contentDescription = if (food.starred) "즐겨찾기 해제" else "즐겨찾기 등록",
+                tint = if (food.starred) FoodColors.warn else FoodColors.mutedForeground,
+                modifier = Modifier.size(19.dp),
+            )
         }
         IconButton(onClick = onDelete) {
             Icon(Icons.Filled.Delete, contentDescription = "삭제", tint = FoodColors.mutedForeground, modifier = Modifier.size(18.dp))
@@ -294,6 +331,8 @@ private fun FridgeItemDetailEditSheet(
     var name by remember(item.id) { mutableStateOf(item.name) }
     var category by remember(item.id) { mutableStateOf(initialCatId) }
     var emoji by remember(item.id) { mutableStateOf(item.emoji.ifBlank { emojiForCategory(initialCatId) }) }
+    var emojiCustomized by remember(item.id) { mutableStateOf(emoji != emojiForCategory(initialCatId)) }
+    var showEmojiPicker by remember(item.id) { mutableStateOf(false) }
     var quantityText by remember(item.id) { mutableStateOf(formatQuantity(item.quantity)) }
     var unit by remember(item.id) { mutableStateOf(item.unit?.ifBlank { "개" } ?: "개") }
     var expiryDate by remember(item.id) { mutableStateOf(normalizeIsoDate(item.expiryDate) ?: item.expiryDate.take(10)) }
@@ -350,7 +389,8 @@ private fun FridgeItemDetailEditSheet(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(FoodColors.primarySoft),
+                        .background(FoodColors.primarySoft)
+                        .clickable { showEmojiPicker = true },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(emoji, fontSize = 22.sp)
@@ -396,26 +436,37 @@ private fun FridgeItemDetailEditSheet(
                 Column {
                     Text("식품명", fontFamily = AppFonts.nunito, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = FoodColors.foreground)
                     Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = {
-                            name = it
-                            if (linkedIngredientName != it.trim()) {
-                                linkedIngredientId = 0
-                                linkedIngredientName = null
-                            }
-                        },
-                        placeholder = { Text("예: 계란, 우유, 닭가슴살...") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = FoodColors.primary,
-                            unfocusedBorderColor = FoodColors.border,
-                            focusedContainerColor = FoodColors.muted,
-                            unfocusedContainerColor = FoodColors.muted,
-                        ),
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = {
+                                name = it
+                                if (linkedIngredientName != it.trim()) {
+                                    linkedIngredientId = 0
+                                    linkedIngredientName = null
+                                }
+                            },
+                            placeholder = { Text("예: 계란, 우유, 닭가슴살...") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = FoodColors.primary,
+                                unfocusedBorderColor = FoodColors.border,
+                                focusedContainerColor = FoodColors.muted,
+                                unfocusedContainerColor = FoodColors.muted,
+                            ),
+                            modifier = Modifier.weight(1f),
+                        )
+                        EmojiPickerSquareButton(
+                            emoji = emoji,
+                            onClick = { showEmojiPicker = true },
+                            containerColor = FoodColors.muted,
+                        )
+                    }
                     IngredientSuggestionSection(
                         linkedName = linkedIngredientName,
                         suggestions = suggestions,
@@ -425,9 +476,11 @@ private fun FridgeItemDetailEditSheet(
                             name = dto.name
                             normalizeCategoryForForm(dto.category)?.let { cat ->
                                 category = cat.id
-                                emoji = cat.emoji
+                                if (!emojiCustomized) emoji = cat.emoji
                             } ?: run {
-                                emoji = dto.emoji?.takeIf { it.isNotBlank() } ?: emojiForCategory(dto.category)
+                                if (!emojiCustomized) {
+                                    emoji = dto.emoji?.takeIf { it.isNotBlank() } ?: emojiForCategory(dto.category)
+                                }
                             }
                         },
                         onClearLink = {
@@ -445,7 +498,9 @@ private fun FridgeItemDetailEditSheet(
                         onSelect = { catId ->
                             val cat = categoryById(catId)
                             category = catId
-                            emoji = cat?.emoji ?: emojiForCategory(catId)
+                            if (!emojiCustomized) {
+                                emoji = cat?.emoji ?: emojiForCategory(catId)
+                            }
                         },
                     )
                 }
@@ -506,6 +561,24 @@ private fun FridgeItemDetailEditSheet(
                     Text("저장하기", fontFamily = AppFonts.nunito, fontWeight = FontWeight.Black, color = Color.White)
                 }
             }
+        }
+
+        if (showEmojiPicker) {
+            EmojiPickerDialog(
+                currentEmoji = emoji,
+                defaultEmoji = emojiForCategory(category),
+                onSelect = { chosen ->
+                    emoji = chosen
+                    emojiCustomized = true
+                    showEmojiPicker = false
+                },
+                onResetDefault = {
+                    emoji = emojiForCategory(category)
+                    emojiCustomized = false
+                    showEmojiPicker = false
+                },
+                onDismiss = { showEmojiPicker = false },
+            )
         }
     }
 }

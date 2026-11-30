@@ -96,6 +96,8 @@ import com.example.cleanoutfridge.model.normalizeIsoDate
 import com.example.cleanoutfridge.model.today
 import com.example.cleanoutfridge.ui.components.CategoryGrid
 import com.example.cleanoutfridge.ui.components.DateField
+import com.example.cleanoutfridge.ui.components.EmojiPickerDialog
+import com.example.cleanoutfridge.ui.components.EmojiPickerSquareButton
 import com.example.cleanoutfridge.ui.components.IngredientSuggestionSection
 import com.example.cleanoutfridge.ui.components.QuantityUnitFields
 import com.example.cleanoutfridge.ui.theme.AppFonts
@@ -188,6 +190,8 @@ fun AddScreen(
     var formName by remember { mutableStateOf("") }
     var formCategory by remember { mutableStateOf("유제품") }
     var formEmoji by remember { mutableStateOf("🥛") }
+    var formEmojiCustomized by remember { mutableStateOf(false) }
+    var showEmojiPicker by remember { mutableStateOf(false) }
     var formQuantity by remember { mutableStateOf("1") }
     var formUnit by remember { mutableStateOf("개") }
     var formExpiry by remember { mutableStateOf(addDays(7)) }
@@ -293,6 +297,7 @@ fun AddScreen(
             formName = ""
             formCategory = "유제품"
             formEmoji = "🥛"
+            formEmojiCustomized = false
             formQuantity = "1"
             formUnit = "개"
             formExpiry = addDays(7)
@@ -427,22 +432,27 @@ fun AddScreen(
                         val matchedCat = normalizeCategoryForForm(dto.category)
                         if (matchedCat != null) {
                             formCategory = matchedCat.id
-                            formEmoji = matchedCat.emoji
+                            if (!formEmojiCustomized) {
+                                formEmoji = matchedCat.emoji
+                            }
                             formExpiry = addDays(matchedCat.defaultDays)
-                        } else {
+                        } else if (!formEmojiCustomized) {
                             formEmoji = dto.emoji?.takeIf { it.isNotBlank() } ?: emojiForCategory(dto.category)
                         }
                     }
                 },
                 formCategory = formCategory,
                 formEmoji = formEmoji,
+                onEmojiClick = { showEmojiPicker = true },
                 formQuantity = formQuantity,
                 formUnit = formUnit,
                 formExpiry = formExpiry,
                 onCategorySelect = { id ->
                     val cat = categoryById(id)
                     formCategory = id
-                    formEmoji = cat?.emoji ?: emojiForCategory(id)
+                    if (!formEmojiCustomized) {
+                        formEmoji = cat?.emoji ?: emojiForCategory(id)
+                    }
                     formExpiry = addDays(cat?.defaultDays ?: 7)
                 },
                 onQuantityChange = { formQuantity = it },
@@ -481,6 +491,24 @@ fun AddScreen(
                 onDismiss = { showSourcePicker = false },
                 onTakePhoto = { showSourcePicker = false; launchCamera() },
                 onPickFromGallery = { showSourcePicker = false; launchGallery() },
+            )
+        }
+
+        if (showEmojiPicker) {
+            EmojiPickerDialog(
+                currentEmoji = formEmoji,
+                defaultEmoji = emojiForCategory(formCategory),
+                onSelect = { chosen ->
+                    formEmoji = chosen
+                    formEmojiCustomized = true
+                    showEmojiPicker = false
+                },
+                onResetDefault = {
+                    formEmoji = emojiForCategory(formCategory)
+                    formEmojiCustomized = false
+                    showEmojiPicker = false
+                },
+                onDismiss = { showEmojiPicker = false },
             )
         }
     }
@@ -911,6 +939,7 @@ private fun IdlePhase(
     onSelectSuggestion: (IngredientDto?) -> Unit,
     formCategory: String,
     formEmoji: String,
+    onEmojiClick: () -> Unit,
     formQuantity: String,
     formUnit: String,
     formExpiry: String,
@@ -1019,20 +1048,31 @@ private fun IdlePhase(
                 Column {
                     Text("식품명", fontFamily = AppFonts.nunito, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = FoodColors.foreground)
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = formName,
-                        onValueChange = onNameChange,
-                        placeholder = { Text("예: 계란, 우유, 닭가슴살...") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = FoodColors.primary,
-                            unfocusedBorderColor = FoodColors.border,
-                            focusedContainerColor = FoodColors.card,
-                            unfocusedContainerColor = FoodColors.card,
-                        ),
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        EmojiPickerSquareButton(
+                            emoji = formEmoji,
+                            onClick = onEmojiClick,
+                            containerColor = FoodColors.card,
+                        )
+                        OutlinedTextField(
+                            value = formName,
+                            onValueChange = onNameChange,
+                            placeholder = { Text("예: 계란, 우유, 닭가슴살...") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = FoodColors.primary,
+                                unfocusedBorderColor = FoodColors.border,
+                                focusedContainerColor = FoodColors.card,
+                                unfocusedContainerColor = FoodColors.card,
+                            ),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     IngredientSuggestionSection(
                         linkedName = selectedIngredient?.name,
                         suggestions = ingredientSuggestions,

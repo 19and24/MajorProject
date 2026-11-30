@@ -9,6 +9,8 @@ import com.example.cleanoutfridge.data.remote.ApiException
 import com.example.cleanoutfridge.data.remote.NetworkUnavailableException
 import com.example.cleanoutfridge.data.remote.dto.NotificationDto
 import com.example.cleanoutfridge.data.repository.NotificationRepository
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
 sealed interface NotificationUiState {
@@ -49,6 +51,29 @@ class NotificationViewModel(
             } catch (e: Exception) {
                 uiState = NotificationUiState.Error(e.toUserMessage())
             }
+        }
+    }
+
+    fun rescheduleUpcomingHour(newHour: Int) {
+        val current = (uiState as? NotificationUiState.Success)?.notifications ?: return
+        val now = LocalDateTime.now()
+        val hour = newHour.coerceIn(0, 23)
+        viewModelScope.launch {
+            current.forEach { notification ->
+                val parsed = runCatching { LocalDateTime.parse(notification.notifyTime.take(19)) }.getOrNull()
+                    ?: return@forEach
+                if (!parsed.isAfter(now)) return@forEach
+                val target = parsed.withHour(hour).withMinute(0).withSecond(0).withNano(0)
+                if (target.isAfter(now)) {
+                    runCatching {
+                        notificationRepository.updateNotification(
+                            notificationId = notification.id,
+                            notifyTime = target.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
+                        )
+                    }
+                }
+            }
+            refresh()
         }
     }
 }

@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.cleanoutfridge.data.remote.ApiException
 import com.example.cleanoutfridge.data.remote.NetworkUnavailableException
+import com.example.cleanoutfridge.data.remote.dto.FridgeStockStatus
 import com.example.cleanoutfridge.data.remote.dto.RecipeRecommendationDto
 import com.example.cleanoutfridge.data.remote.dto.SelectableFridgeItemDto
 import com.example.cleanoutfridge.data.repository.RecommendationRepository
@@ -42,23 +43,42 @@ class CleanOutViewModel(
     var selectedFridgeItemIds: Set<Int> by mutableStateOf(emptySet())
         private set
 
+    private var hasInitializedSelection = false
+
     init {
-        loadSelectableItems()
+        loadSelectableItems(preserveExistingSelection = false)
     }
 
-    fun loadSelectableItems() {
+    fun loadSelectableItems(preserveExistingSelection: Boolean = true) {
         viewModelScope.launch {
-            selectableState = SelectableItemsState.Loading
+            if (selectableState !is SelectableItemsState.Success) {
+                selectableState = SelectableItemsState.Loading
+            }
             selectableState = try {
                 val items = recommendationRepository.getSelectableFridgeItems()
-                selectedFridgeItemIds = items
-                    .filter { it.selectedByDefault }
-                    .map { it.fridgeItemId }
-                    .toSet()
+                val selectableIds = items.filter { it.selectable }.map { it.fridgeItemId }.toSet()
+
+                if (!hasInitializedSelection || !preserveExistingSelection) {
+                    selectedFridgeItemIds = defaultSelectionFor(items)
+                    hasInitializedSelection = true
+                } else {
+                    val kept = selectedFridgeItemIds.intersect(selectableIds)
+                    selectedFridgeItemIds = kept.ifEmpty { defaultSelectionFor(items) }
+                }
                 SelectableItemsState.Success(items)
             } catch (e: Exception) {
                 SelectableItemsState.Error(e.toUserMessage())
             }
+        }
+    }
+
+    private fun defaultSelectionFor(items: List<SelectableFridgeItemDto>): Set<Int> {
+        val selectable = items.filter { it.selectable }
+        val expiring = selectable.filter { it.status == FridgeStockStatus.EXPIRING }
+        return if (expiring.isNotEmpty()) {
+            expiring.map { it.fridgeItemId }.toSet()
+        } else {
+            selectable.take(5).map { it.fridgeItemId }.toSet()
         }
     }
 
@@ -68,6 +88,16 @@ class CleanOutViewModel(
         } else {
             selectedFridgeItemIds + fridgeItemId
         }
+        recommendationState = RecommendationState.Idle
+    }
+
+    fun replaceSelection(ids: Set<Int>) {
+        selectedFridgeItemIds = ids
+        recommendationState = RecommendationState.Idle
+    }
+
+    fun clearSelection() {
+        selectedFridgeItemIds = emptySet()
         recommendationState = RecommendationState.Idle
     }
 

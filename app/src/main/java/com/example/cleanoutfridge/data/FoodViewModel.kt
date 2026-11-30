@@ -47,7 +47,7 @@ class FoodViewModel(
     }
 
     /** Creates a fridge item, linking [FoodItem.ingredientId] if chosen or letting the backend resolve/leave optional. */
-    fun addItem(item: FoodItem) {
+    fun addItem(item: FoodItem, notifyHour: Int = 9) {
         viewModelScope.launch {
             try {
                 val trimmedName = item.name.trim()
@@ -69,7 +69,7 @@ class FoodViewModel(
                         fridgeItemRepository.createDefaultNotifications(
                             fridgeItemId = created.id,
                             daysBefore = listOf(3, 1),
-                            notifyHour = 9,
+                            notifyHour = notifyHour.coerceIn(0, 23),
                         )
                     }
                 }
@@ -119,12 +119,21 @@ class FoodViewModel(
 
     fun setStarred(id: String, starred: Boolean) {
         val fridgeItemId = id.toIntOrNull() ?: return
+        val previous = uiState as? FoodUiState.Success
+        if (previous != null) {
+            uiState = previous.copy(
+                items = previous.items.map { if (it.id == id) it.copy(starred = starred) else it },
+            )
+        }
         viewModelScope.launch {
             try {
                 fridgeItemRepository.setStarred(fridgeItemId, starred)
-                refresh()
             } catch (e: Exception) {
-                uiState = FoodUiState.Error(e.toUserMessage())
+                if (previous != null) {
+                    uiState = previous
+                } else {
+                    uiState = FoodUiState.Error(e.toUserMessage())
+                }
             }
         }
     }
