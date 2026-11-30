@@ -46,10 +46,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,7 +84,7 @@ fun CleanOutScreen(
     val selectableState = viewModel.selectableState
     val recommendationState = viewModel.recommendationState
     val selectedIds = viewModel.selectedFridgeItemIds
-    var showPickerSheet by remember { mutableStateOf(false) }
+    var pickerInitialFilter by remember { mutableStateOf<String?>(null) }
 
     val refreshSignature = remember(fridgeItems) {
         fridgeItems.map { Triple(it.id, it.ingredientId, it.expiryDate) }
@@ -132,17 +134,35 @@ fun CleanOutScreen(
                         }
                         if (selectableState is SelectableItemsState.Success && selectableState.items.isNotEmpty()) {
                             Row(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(FoodColors.primarySoft)
-                                    .border(1.dp, FoodColors.primary.copy(alpha = 0.4f), CircleShape)
-                                    .clickable { showPickerSheet = true }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Icon(Icons.Filled.Add, contentDescription = null, tint = FoodColors.primary, modifier = Modifier.size(14.dp))
-                                Text("재료 고르기", color = FoodColors.primary, fontFamily = AppFonts.inter, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(FoodColors.primarySoft)
+                                        .border(1.dp, FoodColors.primary.copy(alpha = 0.4f), CircleShape)
+                                        .clickable { pickerInitialFilter = PICKER_ALL }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = null, tint = FoodColors.primary, modifier = Modifier.size(14.dp))
+                                    Text("재료 고르기", color = FoodColors.primary, fontFamily = AppFonts.inter, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                val hasSelected = selectedIds.isNotEmpty()
+                                Row(
+                                    modifier = Modifier
+                                        .alpha(if (hasSelected) 1f else 0.45f)
+                                        .clip(CircleShape)
+                                        .background(FoodColors.expiredSoft)
+                                        .border(1.dp, FoodColors.expired.copy(alpha = 0.45f), CircleShape)
+                                        .clickable(enabled = hasSelected) { viewModel.clearSelection() }
+                                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("선택 해제", color = FoodColors.expired, fontFamily = AppFonts.inter, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
@@ -179,7 +199,7 @@ fun CleanOutScreen(
                                     favoriteIds = favSelectableIds,
                                     allSelectableIds = allSelectableIds,
                                     onApplyPreset = viewModel::replaceSelection,
-                                    onClear = viewModel::clearSelection,
+                                    onOpenFavorites = { pickerInitialFilter = PICKER_STARRED },
                                 )
 
                                 Spacer(Modifier.height(12.dp))
@@ -192,7 +212,7 @@ fun CleanOutScreen(
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(FoodColors.card)
                                             .border(1.dp, FoodColors.border, RoundedCornerShape(14.dp))
-                                            .clickable { showPickerSheet = true }
+                                            .clickable { pickerInitialFilter = PICKER_ALL }
                                             .padding(16.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -219,12 +239,12 @@ fun CleanOutScreen(
                                         if (hiddenCount > 0) {
                                             ActionChip(
                                                 label = "+${hiddenCount}개 더보기",
-                                                onClick = { showPickerSheet = true },
+                                                onClick = { pickerInitialFilter = PICKER_ALL },
                                             )
                                         }
                                         ActionChip(
                                             label = "+ 재료 추가/변경",
-                                            onClick = { showPickerSheet = true },
+                                            onClick = { pickerInitialFilter = PICKER_ALL },
                                         )
                                     }
                                 }
@@ -287,14 +307,16 @@ fun CleanOutScreen(
             }
         }
 
-        if (showPickerSheet && selectableState is SelectableItemsState.Success) {
+        val initialFilter = pickerInitialFilter
+        if (initialFilter != null && selectableState is SelectableItemsState.Success) {
             CleanOutIngredientPickerSheet(
                 items = selectableState.items,
                 selectedIds = selectedIds,
                 starredIds = starredIds,
+                initialFilter = initialFilter,
                 onToggleItem = viewModel::toggleSelection,
                 onReplaceSelection = viewModel::replaceSelection,
-                onDismiss = { showPickerSheet = false },
+                onDismiss = { pickerInitialFilter = null },
             )
         }
     }
@@ -307,28 +329,31 @@ private fun QuickFilterRow(
     favoriteIds: Set<Int>,
     allSelectableIds: Set<Int>,
     onApplyPreset: (Set<Int>) -> Unit,
-    onClear: () -> Unit,
+    onOpenFavorites: () -> Unit,
 ) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (expiringIds.isNotEmpty()) {
-            item {
-                val active = selectedIds == expiringIds
-                QuickPresetChip(
-                    label = "⏰ 임박만 (${expiringIds.size})",
-                    selected = active,
-                    onClick = { onApplyPreset(expiringIds) },
-                )
-            }
+        item {
+            val active = expiringIds.isNotEmpty() && selectedIds == expiringIds
+            QuickPresetChip(
+                label = "⏰ 임박만 (${expiringIds.size})",
+                selected = active,
+                enabled = expiringIds.isNotEmpty(),
+                onClick = { onApplyPreset(expiringIds) },
+            )
         }
-        if (favoriteIds.isNotEmpty()) {
-            item {
-                val active = selectedIds == favoriteIds
-                QuickPresetChip(
-                    label = "⭐ 즐겨찾기 (${favoriteIds.size})",
-                    selected = active,
-                    onClick = { onApplyPreset(favoriteIds) },
-                )
-            }
+        item {
+            val active = favoriteIds.isNotEmpty() && selectedIds == favoriteIds
+            QuickPresetChip(
+                label = "⭐ 즐겨찾기 (${favoriteIds.size})",
+                selected = active,
+                onClick = {
+                    if (favoriteIds.isNotEmpty()) {
+                        onApplyPreset(favoriteIds)
+                    } else {
+                        onOpenFavorites()
+                    }
+                },
+            )
         }
         if (allSelectableIds.isNotEmpty()) {
             item {
@@ -340,15 +365,6 @@ private fun QuickFilterRow(
                 )
             }
         }
-        if (selectedIds.isNotEmpty()) {
-            item {
-                QuickPresetChip(
-                    label = "선택 해제",
-                    selected = false,
-                    onClick = onClear,
-                )
-            }
-        }
     }
 }
 
@@ -356,14 +372,16 @@ private fun QuickFilterRow(
 private fun QuickPresetChip(
     label: String,
     selected: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
+            .alpha(if (enabled) 1f else 0.45f)
             .clip(CircleShape)
             .background(if (selected) FoodColors.primarySoft else FoodColors.card)
             .border(1.dp, if (selected) FoodColors.primary else FoodColors.border, CircleShape)
-            .clickable { onClick() }
+            .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -431,12 +449,13 @@ private fun CleanOutIngredientPickerSheet(
     items: List<SelectableFridgeItemDto>,
     selectedIds: Set<Int>,
     starredIds: Set<Int>,
+    initialFilter: String = PICKER_ALL,
     onToggleItem: (Int) -> Unit,
     onReplaceSelection: (Set<Int>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
-    var activeFilter by remember { mutableStateOf(PICKER_ALL) }
+    var activeFilter by remember(initialFilter) { mutableStateOf(initialFilter) }
     var showUnlinked by remember { mutableStateOf(false) }
 
     val selectableItems = remember(items) { items.filter { it.selectable } }
@@ -537,24 +556,20 @@ private fun CleanOutIngredientPickerSheet(
                     )
                 }
                 val expiringCount = selectableItems.count { it.status == FridgeStockStatus.EXPIRING }
-                if (expiringCount > 0) {
-                    item {
-                        QuickPresetChip(
-                            label = "⏰ 임박 ($expiringCount)",
-                            selected = activeFilter == PICKER_EXPIRING,
-                            onClick = { activeFilter = PICKER_EXPIRING },
-                        )
-                    }
+                item {
+                    QuickPresetChip(
+                        label = "⏰ 임박 ($expiringCount)",
+                        selected = activeFilter == PICKER_EXPIRING,
+                        onClick = { activeFilter = PICKER_EXPIRING },
+                    )
                 }
                 val favCount = selectableItems.count { it.fridgeItemId in starredIds }
-                if (favCount > 0) {
-                    item {
-                        QuickPresetChip(
-                            label = "⭐ 즐겨찾기 ($favCount)",
-                            selected = activeFilter == PICKER_STARRED,
-                            onClick = { activeFilter = PICKER_STARRED },
-                        )
-                    }
+                item {
+                    QuickPresetChip(
+                        label = "⭐ 즐겨찾기 ($favCount)",
+                        selected = activeFilter == PICKER_STARRED,
+                        onClick = { activeFilter = PICKER_STARRED },
+                    )
                 }
                 items(categoryOptions) { cat ->
                     QuickPresetChip(
@@ -614,7 +629,17 @@ private fun CleanOutIngredientPickerSheet(
                                 .padding(vertical = 28.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("조건에 맞는 재료가 없어요", color = FoodColors.mutedForeground, fontFamily = AppFonts.inter, fontSize = 13.sp)
+                            Text(
+                                if (activeFilter == PICKER_STARRED && search.isBlank()) {
+                                    "즐겨찾기한 재료가 없어요\n냉장고에서 별 아이콘을 눌러 등록해보세요"
+                                } else {
+                                    "조건에 맞는 재료가 없어요"
+                                },
+                                color = FoodColors.mutedForeground,
+                                fontFamily = AppFonts.inter,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center,
+                            )
                         }
                     }
                 } else {
