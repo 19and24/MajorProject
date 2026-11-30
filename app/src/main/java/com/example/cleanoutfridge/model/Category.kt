@@ -17,7 +17,7 @@ val CATEGORIES = listOf(
     Category(id = "냉동식품", label = "냉동식품", emoji = "🧊", defaultDays = 90),
     Category(id = "계란", label = "계란", emoji = "🥚", defaultDays = 21),
     Category(id = "두부/콩류", label = "두부/콩류", emoji = "🫘", defaultDays = 5),
-    Category(id = "조미료", label = "조미료", emoji = "🫙", defaultDays = 180),
+    Category(id = "해산물류", label = "해산물류", emoji = "🦐", defaultDays = 3),
     Category(id = "가공식품", label = "가공식품", emoji = "🥫", defaultDays = 14),
     Category(id = "기타", label = "기타", emoji = "🍱", defaultDays = 7),
 )
@@ -57,8 +57,8 @@ fun normalizeCategoryForForm(raw: String?): Category? {
         "돼지고기", "소고기", "닭고기" -> "육류"
         "채소류", "김치/절임류", "버섯류", "향신료/허브" -> "채소"
         "과일류" -> "과일"
+        "해산물", "해물류", "건어물류" -> "해산물류"
         "콩/견과류" -> "두부/콩류"
-        "조미료/양념", "유지류" -> "조미료"
         "가공식품류" -> "가공식품"
         else -> "기타"
     }
