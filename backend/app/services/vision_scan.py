@@ -6,7 +6,7 @@ without a separate mapping step.
 """
 import json
 import re
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -17,6 +17,7 @@ from app.core.responses import api_error
 GEMINI_ENDPOINT = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 )
+KST = timezone(timedelta(hours=9))
 
 # Keep in sync with app/src/main/java/com/example/cleanoutfridge/model/Category.kt
 CATEGORY_DEFAULT_DAYS: dict[str, int] = {
@@ -35,22 +36,24 @@ CATEGORY_DEFAULT_DAYS: dict[str, int] = {
 }
 
 _PROMPT = """\
-너는 사진 속 식재료를 인식하는 비전 AI다. 오늘 날짜는 {today}이다. 사진에 보이는 모든 식재료를 찾아서 JSON으로만 답해라.
+너는 사진 속 식재료를 인식하는 비전 AI다. 오늘 날짜(한국 기준)는 {today}이다. 사진에 보이는 모든 식재료를 찾아 JSON으로만 답해라.
 
 각 식재료마다 다음 필드를 채워라:
-- name: 한국어 식재료 이름 (예: "우유", "계란", "삼겹살")
+- name: 한국어 식재료 이름 (예: "우유", "계란", "삼겹살", "두부")
 - category: 반드시 다음 목록 중 하나의 값으로만: {categories}
 - emoji: 식재료를 표현하는 이모지 1개
 - confidence: 인식 확신도 0~100 정수
-- expiry_days: 오늘({today})부터 유통/소비기한까지 남은 일수(정수, 음수 불가). 계산 방법:
-  1. 포장에 "유통기한"/"소비기한" 날짜나 연월일이 선명히 보이면, 그 날짜에서 오늘 날짜를 뺀 일수를 사용해라.
-  2. 날짜가 안 보이거나 흐릿하면 해당 식재료 카테고리의 통상적인 보관 가능 일수로 추정해라.
-  날짜를 실제로 읽어서 계산했는지 추정했는지에 따라 confidence를 조정해라(날짜를 읽었으면 더 높게).
+- expiry_date: 포장에 "소비기한", "유통기한", "EXP", "까지" 등의 날짜가 실제로 읽히면 "YYYY-MM-DD" 문자열로 적어라. 날짜가 안 보이거나 흐릿하면 반드시 null로 둬라.
+  - 한국 표기 예시: 2026.12.10, 26.12.10, 261210 → "2026-12-10"
+  - 연도 없이 월/일만 보이면(예: 12.15) 오늘({today}) 기준 가장 가까운 다가오는 날짜로 해석해라.
+  - "제조일자", "MFG", "생산일"은 유통기한이 아니므로 절대 넣지 마라.
+- expiry_days: expiry_date를 읽었을 때는 그 날짜와 오늘({today}) 사이의 일수, expiry_date가 null일 때는 해당 식재료 카테고리의 일반적인 냉장 보관 일수(반드시 1 이상 양수). 날짜를 모를 때 절대 0을 넣지 마라.
 
-사진에서 같은 재료가 여러 개 보여도 한 항목으로 합쳐라. 식재료가 아예 안 보이면 빈 리스트를 반환해라.
+날짜를 포장지 사진에서 실제로 읽어서 expiry_date를 채웠으면 confidence를 90 이상으로 높게 주고, 추정했으면 70~85 정도로 줘라.
+사진에서 같은 재료가 여러 개 보여도 한 항목으로 합치고, 서로 다른 물건이 2개 이상 보이면 모두 각각 항목으로 추출해라. 식재료가 아예 안 보이면 빈 리스트를 반환해라.
 반드시 아래 형식의 순수 JSON만 반환하고, 코드블록이나 설명 문구를 절대 붙이지 마라.
 
-{{"items": [{{"name": "...", "category": "...", "emoji": "...", "confidence": 90, "expiry_days": 7}}]}}
+{{"items": [{{"name": "...", "category": "...", "emoji": "...", "confidence": 92, "expiry_date": "2026-12-10", "expiry_days": 10}}]}}
 """
 
 
@@ -77,6 +80,46 @@ def _parse_confidence(value: Any) -> int:
     return max(0, min(100, parsed))
 
 
+def _parse_expiry_date(value: Any, *, today: date) -> int | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip().rstrip(".")
+    if not cleaned:
+        return None
+
+    # Strip trailing time component if present (e.g. "2026-12-10T00:00:00" or "2026.12.10 12:00")
+    date_part = re.split(r"[T\s]", cleaned, maxsplit=1)[0]
+
+    parsed_date: date | None = None
+    if m := re.fullmatch(r"(\d{4})[./-](\d{1,2})[./-](\d{1,2})", date_part):
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        try:
+            parsed_date = date(y, mo, d)
+        except ValueError:
+            return None
+    elif m := re.fullmatch(r"(\d{2})[./-](\d{1,2})[./-](\d{1,2})", date_part):
+        y, mo, d = 2000 + int(m.group(1)), int(m.group(2)), int(m.group(3))
+        try:
+            parsed_date = date(y, mo, d)
+        except ValueError:
+            return None
+    elif re.fullmatch(r"\d{8}", date_part):
+        try:
+            parsed_date = date(int(date_part[:4]), int(date_part[4:6]), int(date_part[6:8]))
+        except ValueError:
+            return None
+    elif re.fullmatch(r"\d{6}", date_part):
+        try:
+            parsed_date = date(2000 + int(date_part[:2]), int(date_part[2:4]), int(date_part[4:6]))
+        except ValueError:
+            return None
+
+    if parsed_date is None:
+        return None
+    delta = (parsed_date - today).days
+    return delta if 0 <= delta <= 3650 else None
+
+
 def _parse_expiry_days(value: Any, category: str) -> int:
     default_days = CATEGORY_DEFAULT_DAYS[category]
     if isinstance(value, bool) or value is None:
@@ -90,7 +133,7 @@ def _parse_expiry_days(value: Any, category: str) -> int:
             return default_days
     else:
         return default_days
-    return parsed if parsed >= 0 else default_days
+    return parsed if parsed >= 1 else default_days
 
 
 async def scan_image(image_bytes: bytes, mime_type: str) -> list[dict[str, Any]]:
@@ -99,9 +142,10 @@ async def scan_image(image_bytes: bytes, mime_type: str) -> list[dict[str, Any]]
 
     import base64
 
+    today_kst = datetime.now(KST).date()
     prompt = _PROMPT.format(
         categories=", ".join(CATEGORY_DEFAULT_DAYS.keys()),
-        today=date.today().isoformat(),
+        today=today_kst.isoformat(),
     )
     payload = {
         "contents": [
@@ -162,7 +206,12 @@ async def scan_image(image_bytes: bytes, mime_type: str) -> list[dict[str, Any]]
         if category not in CATEGORY_DEFAULT_DAYS:
             category = "기타"
         confidence = _parse_confidence(raw.get("confidence"))
-        expiry_days = _parse_expiry_days(raw.get("expiry_days"), category)
+        ocr_days = _parse_expiry_date(raw.get("expiry_date"), today=today_kst)
+        expiry_days = (
+            ocr_days
+            if ocr_days is not None
+            else _parse_expiry_days(raw.get("expiry_days"), category)
+        )
         emoji = str(raw.get("emoji") or "🍱")
         items.append(
             {

@@ -174,6 +174,53 @@ class VisionScanHardeningTest(unittest.TestCase):
         self.assertEqual(res2.status_code, 200)
         mock_scan.assert_awaited_with(b"5678", "image/jpeg")
 
+    @patch("app.services.vision_scan.httpx.AsyncClient")
+    @patch.object(vision_scan.settings, "GEMINI_API_KEY", "test-key")
+    def test_explicit_expiry_date_and_zero_day_fallback(self, mock_client_cls):
+        mock_client = mock_client_cls.return_value.__aenter__.return_value
+        today_kst = datetime.now(vision_scan.KST).date()
+        future_date = today_kst + timedelta(days=12)
+        past_date = today_kst - timedelta(days=5)
+
+        payload = {
+            "items": [
+                {
+                    "name": "서울우유",
+                    "category": "유제품",
+                    "emoji": "🥛",
+                    "confidence": 94,
+                    "expiry_date": future_date.strftime("%y.%m.%d"),
+                    "expiry_days": 99,  # server recalculates exact delta from expiry_date
+                },
+                {
+                    "name": "삼겹살",
+                    "category": "육류",
+                    "emoji": "🥩",
+                    "confidence": 75,
+                    "expiry_date": None,
+                    "expiry_days": 0,  # 0 must fall back to 육류 default (3), not today
+                },
+                {
+                    "name": "두부",
+                    "category": "두부/콩",
+                    "emoji": "🫘",
+                    "confidence": 80,
+                    "expiry_date": past_date.isoformat(),  # misread MFG date -> fallback (5)
+                    "expiry_days": 0,
+                },
+            ]
+        }
+        mock_client.post = AsyncMock(
+            return_value=_mock_async_gemini_response(
+                json_value={"candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]}
+            )
+        )
+        parsed = asyncio.run(vision_scan.scan_image(b"img", "image/jpeg"))
+        self.assertEqual(len(parsed), 3)
+        self.assertEqual(parsed[0]["expiry_days"], 12)
+        self.assertEqual(parsed[1]["expiry_days"], 3)
+        self.assertEqual(parsed[2]["expiry_days"], 5)
+
 
 if __name__ == "__main__":
     unittest.main()
