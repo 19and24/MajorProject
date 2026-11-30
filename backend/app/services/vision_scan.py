@@ -59,9 +59,41 @@ def _extract_json(text: str) -> dict[str, Any]:
     return json.loads(cleaned)
 
 
+def _parse_confidence(value: Any) -> int:
+    if isinstance(value, bool) or value is None:
+        return 70
+    if isinstance(value, (int, float)):
+        parsed = int(value)
+    elif isinstance(value, str):
+        cleaned = value.strip().rstrip("%").strip()
+        try:
+            parsed = int(float(cleaned))
+        except ValueError:
+            return 70
+    else:
+        return 70
+    return max(0, min(100, parsed))
+
+
+def _parse_expiry_days(value: Any, category: str) -> int:
+    default_days = CATEGORY_DEFAULT_DAYS[category]
+    if isinstance(value, bool) or value is None:
+        return default_days
+    if isinstance(value, (int, float)):
+        parsed = int(value)
+    elif isinstance(value, str):
+        try:
+            parsed = int(float(value.strip()))
+        except ValueError:
+            return default_days
+    else:
+        return default_days
+    return parsed if parsed >= 0 else default_days
+
+
 async def scan_image(image_bytes: bytes, mime_type: str) -> list[dict[str, Any]]:
     if not settings.GEMINI_API_KEY:
-        raise api_error(500, "서버에 GEMINI_API_KEY가 설정되지 않았습니다.", "VISION_NOT_CONFIGURED")
+        raise api_error(503, "서버에 GEMINI_API_KEY가 설정되지 않았습니다.", "VISION_NOT_CONFIGURED")
 
     import base64
 
@@ -103,33 +135,39 @@ async def scan_image(image_bytes: bytes, mime_type: str) -> list[dict[str, Any]]
             "VISION_REQUEST_FAILED",
         )
 
-    body = response.json()
     try:
+        body = response.json()
         text = body["candidates"][0]["content"]["parts"][0]["text"]
         parsed = _extract_json(text)
+        if not isinstance(parsed, dict):
+            raise ValueError("Expected JSON object")
         raw_items = parsed.get("items", [])
-    except (KeyError, IndexError, json.JSONDecodeError) as exc:
+        if raw_items is None:
+            raw_items = []
+        if not isinstance(raw_items, list):
+            raise ValueError("Expected items list")
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError, json.JSONDecodeError) as exc:
         raise api_error(502, "AI 응답을 해석할 수 없습니다.", "VISION_PARSE_FAILED") from exc
 
     items: list[dict[str, Any]] = []
     for raw in raw_items:
+        if not isinstance(raw, dict):
+            continue
         name = str(raw.get("name", "")).strip()
         if not name:
             continue
         category = str(raw.get("category", "기타")).strip()
         if category not in CATEGORY_DEFAULT_DAYS:
             category = "기타"
-        confidence = int(raw.get("confidence", 70) or 70)
-        expiry_days = raw.get("expiry_days")
-        if not isinstance(expiry_days, int):
-            expiry_days = CATEGORY_DEFAULT_DAYS[category]
+        confidence = _parse_confidence(raw.get("confidence"))
+        expiry_days = _parse_expiry_days(raw.get("expiry_days"), category)
         emoji = str(raw.get("emoji") or "🍱")
         items.append(
             {
                 "name": name,
                 "category": category,
                 "emoji": emoji,
-                "confidence": max(0, min(100, confidence)),
+                "confidence": confidence,
                 "expiry_days": expiry_days,
             }
         )

@@ -1,4 +1,4 @@
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.fridge_item import FridgeItem
@@ -23,7 +23,11 @@ def get_fridge_items(
         query = query.where(FridgeItem.starred == starred)
     if category:
         query = query.where(Ingredient.category == category)
-    query = query.order_by(FridgeItem.deadline.asc().nulls_last(), FridgeItem.id.asc())
+    query = query.order_by(
+        case((FridgeItem.deadline.is_(None), 1), else_=0),
+        FridgeItem.deadline.asc(),
+        FridgeItem.id.asc(),
+    )
     items = list(db.scalars(query).unique().all())
     if not include_expired:
         return items

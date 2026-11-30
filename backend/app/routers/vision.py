@@ -12,7 +12,8 @@ _ALLOWED_MIME_TYPES = {"image/jpeg", "image/png", "image/webp", "image/heic", "i
 
 @router.post("/vision/scan")
 async def scan_photo(image: UploadFile = File(...)):
-    mime_type = image.content_type or "image/jpeg"
+    raw_mime = (image.content_type or "image/jpeg").split(";")[0].strip().lower()
+    mime_type = "image/jpeg" if raw_mime == "image/jpg" else raw_mime
     if mime_type not in _ALLOWED_MIME_TYPES:
         raise api_error(415, "지원하지 않는 이미지 형식입니다.", "UNSUPPORTED_IMAGE_TYPE")
 
