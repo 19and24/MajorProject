@@ -1,14 +1,11 @@
 package com.example.cleanoutfridge.data.remote.api
 
 import com.example.cleanoutfridge.data.remote.dto.ApiResponse
-import com.example.cleanoutfridge.data.remote.dto.CreateIngredientRequest
 import com.example.cleanoutfridge.data.remote.dto.IngredientCategoryDto
 import com.example.cleanoutfridge.data.remote.dto.IngredientDto
 import com.example.cleanoutfridge.data.remote.dto.PageResponse
 import retrofit2.Response
-import retrofit2.http.Body
 import retrofit2.http.GET
-import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -34,10 +31,4 @@ interface IngredientApi {
     /** §4.3 GET /ingredient-categories */
     @GET("ingredient-categories")
     suspend fun getIngredientCategories(): Response<ApiResponse<List<IngredientCategoryDto>>>
-
-    /** Create or return an existing ingredient by name when search finds no match. */
-    @POST("ingredients")
-    suspend fun createIngredient(
-        @Body request: CreateIngredientRequest,
-    ): Response<ApiResponse<IngredientDto>>
 }

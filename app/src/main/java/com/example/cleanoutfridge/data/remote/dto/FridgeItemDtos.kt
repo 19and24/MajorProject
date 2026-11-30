@@ -6,7 +6,10 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class FridgeItemDto(
     val id: Int,
-    val ingredient: IngredientDto,
+    val name: String? = null,
+    val category: String? = null,
+    val emoji: String? = null,
+    val ingredient: IngredientDto? = null,
     val quantity: Double,
     val unit: String? = null,
     val deadline: String? = null,
@@ -20,7 +23,10 @@ data class FridgeItemDto(
 /** §5.3 POST /fridge-items request body. */
 @Serializable
 data class CreateFridgeItemRequest(
-    val ingredientId: Int,
+    val ingredientId: Int? = null,
+    val name: String? = null,
+    val category: String? = null,
+    val emoji: String? = null,
     val quantity: Double,
     val unit: String? = null,
     val deadline: String? = null,
@@ -53,7 +59,10 @@ data class StarResponse(
 @Serializable
 data class ExpiringFridgeItemDto(
     val id: Int,
-    val ingredient: IngredientDto,
+    val name: String? = null,
+    val category: String? = null,
+    val emoji: String? = null,
+    val ingredient: IngredientDto? = null,
     val quantity: Double,
     val unit: String? = null,
     val deadline: String? = null,

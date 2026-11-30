@@ -9,7 +9,6 @@ import com.example.cleanoutfridge.data.remote.ApiException
 import com.example.cleanoutfridge.data.remote.NetworkUnavailableException
 import com.example.cleanoutfridge.data.remote.dto.CreateFridgeItemRequest
 import com.example.cleanoutfridge.data.repository.FridgeItemRepository
-import com.example.cleanoutfridge.data.repository.IngredientRepository
 import com.example.cleanoutfridge.model.FoodItem
 import kotlinx.coroutines.launch
 
@@ -21,7 +20,6 @@ sealed interface FoodUiState {
 
 class FoodViewModel(
     private val fridgeItemRepository: FridgeItemRepository = FridgeItemRepository(),
-    private val ingredientRepository: IngredientRepository = IngredientRepository(),
 ) : ViewModel() {
 
     var uiState: FoodUiState by mutableStateOf(FoodUiState.Loading)
@@ -47,22 +45,17 @@ class FoodViewModel(
         }
     }
 
-    /** Resolves [FoodItem.name] to a standard ingredient (creating it if absent), then creates the fridge item. */
+    /** Creates a fridge item, linking [FoodItem.ingredientId] if chosen or letting the backend resolve/leave optional. */
     fun addItem(item: FoodItem) {
         viewModelScope.launch {
             try {
                 val trimmedName = item.name.trim()
-                val matches = ingredientRepository.getIngredients(keyword = trimmedName, size = 1)
-                val ingredient = matches.items.firstOrNull()
-                    ?: ingredientRepository.createIngredient(
+                val created = fridgeItemRepository.createFridgeItem(
+                    CreateFridgeItemRequest(
+                        ingredientId = item.ingredientId.takeIf { it > 0 },
                         name = trimmedName,
                         category = item.category,
                         emoji = item.emoji,
-                    )
-
-                val created = fridgeItemRepository.createFridgeItem(
-                    CreateFridgeItemRequest(
-                        ingredientId = ingredient.id,
                         quantity = item.quantity,
                         unit = item.unit,
                         deadline = item.expiryDate,

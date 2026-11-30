@@ -6,7 +6,34 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+private val ISO_DATE_REGEX = Regex("""^\d{4}-\d{2}-\d{2}$""")
+private val COMPACT_DATE_REGEX = Regex("""^\d{8}$""")
+
 private fun isoFormat() = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+
+private fun strictIsoFormat() = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+    isLenient = false
+}
+
+/**
+ * Normalizes complete date strings (`yyyy-MM-dd`, ISO timestamps, or `yyyyMMdd`) into `yyyy-MM-dd`,
+ * returning `null` while the user is mid-edit or if the calendar date does not exist.
+ */
+fun normalizeIsoDate(raw: String): String? {
+    val trimmed = raw.trim()
+    val candidate = when {
+        trimmed.length >= 10 && ISO_DATE_REGEX.matches(trimmed.take(10)) -> trimmed.take(10)
+        COMPACT_DATE_REGEX.matches(trimmed) ->
+            "${trimmed.substring(0, 4)}-${trimmed.substring(4, 6)}-${trimmed.substring(6, 8)}"
+        else -> return null
+    }
+    return if (runCatching { strictIsoFormat().parse(candidate) }.getOrNull() != null) candidate else null
+}
+
+fun isValidIsoDate(raw: String): Boolean = normalizeIsoDate(raw) != null
+
+private fun parseIsoDateOrNull(raw: String): Date? =
+    normalizeIsoDate(raw)?.let { runCatching { strictIsoFormat().parse(it) }.getOrNull() }
 
 private fun startOfDay(date: Date): Calendar {
     val cal = Calendar.getInstance()
@@ -29,14 +56,15 @@ fun addDays(n: Int): String {
 /** Whole-day difference between [expiryIso] (yyyy-MM-dd) and today; negative means already expired. */
 fun getDays(expiryIso: String): Int {
     val now = startOfDay(Date())
-    val exp = startOfDay(isoFormat().parse(expiryIso) ?: Date())
+    val exp = startOfDay(parseIsoDateOrNull(expiryIso) ?: Date())
     val diffMs = exp.timeInMillis - now.timeInMillis
     return Math.round(diffMs / 86_400_000.0).toInt()
 }
 
 fun fmtDate(iso: String): String {
+    val parsed = parseIsoDateOrNull(iso) ?: return iso.trim().ifBlank { "날짜 미입력" }
     val cal = Calendar.getInstance()
-    cal.time = isoFormat().parse(iso) ?: Date()
+    cal.time = parsed
     val month = cal.get(Calendar.MONTH) + 1
     val day = cal.get(Calendar.DAY_OF_MONTH)
     return "${month}월 ${day}일"
