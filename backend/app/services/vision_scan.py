@@ -21,14 +21,16 @@ GEMINI_ENDPOINT = (
 # Keep in sync with app/src/main/java/com/example/cleanoutfridge/model/Category.kt
 CATEGORY_DEFAULT_DAYS: dict[str, int] = {
     "유제품": 7,
+    "계란": 21,
     "육류": 3,
+    "해산물": 3,
     "채소": 7,
     "과일": 5,
-    "냉동식품": 90,
-    "계란": 21,
-    "두부/콩류": 5,
-    "해산물류": 3,
+    "두부/콩": 5,
+    "곡물/면": 30,
     "가공식품": 14,
+    "김치/반찬": 14,
+    "음료": 30,
     "기타": 7,
 }
 
