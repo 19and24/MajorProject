@@ -1,4 +1,5 @@
 from sqlalchemy import asc, case, desc, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.ingredient import Ingredient
@@ -13,6 +14,25 @@ SORT_COLUMNS = {
 
 def get(db: Session, ingredient_id: int) -> Ingredient | None:
     return db.get(Ingredient, ingredient_id)
+
+
+def get_by_name(db: Session, name: str) -> Ingredient | None:
+    return db.scalar(select(Ingredient).where(Ingredient.name == name))
+
+
+def create(db: Session, *, name: str, category: str | None, emoji: str | None) -> Ingredient:
+    item = Ingredient(name=name, category=category, emoji=emoji)
+    db.add(item)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = get_by_name(db, name)
+        if existing is not None:
+            return existing
+        raise
+    db.refresh(item)
+    return item
 
 
 def get_many(
