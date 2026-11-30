@@ -287,6 +287,7 @@ private fun FoodContent(
             Tab.CLEANOUT -> CleanOutScreen(
                 fridgeItems = items,
                 onPickerOpenChange = onCleanOutPickerOpenChange,
+                onRecipeClick = onRecipeClick,
             )
         }
     }

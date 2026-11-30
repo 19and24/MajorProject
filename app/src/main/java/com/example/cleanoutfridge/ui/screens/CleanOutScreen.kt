@@ -80,6 +80,7 @@ private const val PICKER_STARRED = "__STARRED__"
 fun CleanOutScreen(
     fridgeItems: List<FoodItem> = emptyList(),
     onPickerOpenChange: (Boolean) -> Unit = {},
+    onRecipeClick: (Int) -> Unit = {},
     viewModel: CleanOutViewModel = viewModel(),
     modifier: Modifier = Modifier,
 ) {
@@ -270,7 +271,13 @@ fun CleanOutScreen(
                         }
                     } else {
                         recommendationState.recommendations.forEach { recommendation ->
-                            item { RecipeCard(recommendation, modifier = Modifier.padding(top = 12.dp)) }
+                            item {
+                                RecipeCard(
+                                    recommendation = recommendation,
+                                    onClick = { onRecipeClick(recommendation.recipe.id) },
+                                    modifier = Modifier.padding(top = 12.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -751,15 +758,21 @@ private fun InfoCard(message: String) {
 }
 
 @Composable
-private fun RecipeCard(recommendation: RecipeRecommendationDto, modifier: Modifier = Modifier) {
+private fun RecipeCard(
+    recommendation: RecipeRecommendationDto,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val recipe = recommendation.recipe
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(FoodColors.card, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(FoodColors.card)
             .border(1.dp, FoodColors.border, RoundedCornerShape(14.dp))
+            .clickable { onClick() }
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -811,18 +824,29 @@ private fun RecipeCard(recommendation: RecipeRecommendationDto, modifier: Modifi
             }
         }
 
-        recommendation.externalSearch?.let { external ->
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            recommendation.externalSearch?.let { external ->
+                Text(
+                    "만개의레시피에서 보기 ↗",
+                    color = FoodColors.mutedForeground,
+                    fontFamily = AppFonts.inter,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(external.url)))
+                    },
+                )
+            }
+            Spacer(Modifier.weight(1f))
             Text(
-                "만개의레시피에서 보기 ↗",
+                "자세히 보기 ›",
                 color = FoodColors.primary,
                 fontFamily = AppFonts.inter,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .padding(top = 14.dp)
-                    .clickable {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(external.url)))
-                    },
             )
         }
     }
