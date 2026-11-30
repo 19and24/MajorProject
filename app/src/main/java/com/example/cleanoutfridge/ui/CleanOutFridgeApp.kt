@@ -71,6 +71,7 @@ fun CleanOutFridgeApp(viewModel: FoodViewModel = viewModel()) {
     var overlayStack by remember { mutableStateOf(listOf<Overlay>()) }
     var notifyHour by remember { mutableIntStateOf(NotificationSettings.getNotifyHour(context)) }
     var showPermissionDialog by remember { mutableStateOf(false) }
+    var notificationRefreshTrigger by remember { mutableIntStateOf(0) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -103,7 +104,11 @@ fun CleanOutFridgeApp(viewModel: FoodViewModel = viewModel()) {
         overlayStack = overlayStack + overlay
     }
     fun pop() {
+        val popped = overlayStack.lastOrNull()
         overlayStack = overlayStack.dropLast(1)
+        if (popped is Overlay.Notifications) {
+            notificationRefreshTrigger++
+        }
     }
 
     val showBottomNav = overlayStack.isEmpty() && (tab != Tab.ADD || !addFullScreen)
@@ -122,6 +127,7 @@ fun CleanOutFridgeApp(viewModel: FoodViewModel = viewModel()) {
                         items = state.items,
                         tab = tab,
                         overlay = overlayStack.lastOrNull(),
+                        notificationRefreshTrigger = notificationRefreshTrigger,
                         onNotificationsClick = { push(Overlay.Notifications) },
                         onRecipeSearchClick = { push(Overlay.RecipeSearch) },
                         onRecipeClick = { recipeId -> push(Overlay.RecipeDetail(recipeId)) },
@@ -223,6 +229,7 @@ private fun FoodContent(
     items: List<FoodItem>,
     tab: Tab,
     overlay: Overlay?,
+    notificationRefreshTrigger: Int,
     onNotificationsClick: () -> Unit,
     onRecipeSearchClick: () -> Unit,
     onRecipeClick: (Int) -> Unit,
@@ -246,6 +253,7 @@ private fun FoodContent(
         null -> when (tab) {
             Tab.HOME -> HomeScreen(
                 items = items,
+                notificationRefreshTrigger = notificationRefreshTrigger,
                 onNotificationsClick = onNotificationsClick,
                 onRecipesClick = onRecipeSearchClick,
                 onRecipeClick = onRecipeClick,

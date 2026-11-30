@@ -27,6 +27,7 @@ data class DashboardSummaryDto(
     val expiringSoonCount: Int = 0,
     val expiredCount: Int = 0,
     val upcomingNotificationCount: Int = 0,
+    val unreadNotificationCount: Int = 0,
     val expiringItems: List<DashboardExpiringItemDto> = emptyList(),
     val recommendedRecipes: List<DashboardRecommendedRecipeDto> = emptyList(),
 )

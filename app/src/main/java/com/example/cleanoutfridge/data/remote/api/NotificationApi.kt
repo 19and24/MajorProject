@@ -2,6 +2,8 @@ package com.example.cleanoutfridge.data.remote.api
 
 import com.example.cleanoutfridge.data.remote.dto.ApiResponse
 import com.example.cleanoutfridge.data.remote.dto.CreateNotificationRequest
+import com.example.cleanoutfridge.data.remote.dto.CreateTestNotificationRequest
+import com.example.cleanoutfridge.data.remote.dto.MarkAllReadResponse
 import com.example.cleanoutfridge.data.remote.dto.NotificationDto
 import com.example.cleanoutfridge.data.remote.dto.PageResponse
 import com.example.cleanoutfridge.data.remote.dto.UpdateNotificationRequest
@@ -39,6 +41,16 @@ interface NotificationApi {
     suspend fun createNotification(
         @Body request: CreateNotificationRequest,
     ): Response<ApiResponse<NotificationDto>>
+
+    /** POST /notifications/test — persists an immediate unread test notification in DB. */
+    @POST("notifications/test")
+    suspend fun createTestNotification(
+        @Body request: CreateTestNotificationRequest,
+    ): Response<ApiResponse<NotificationDto>>
+
+    /** POST /notifications/read-all — marks all received notifications as read. */
+    @POST("notifications/read-all")
+    suspend fun markAllReceivedRead(): Response<ApiResponse<MarkAllReadResponse>>
 
     /** §6.4 PATCH /notifications/{notificationId} */
     @PATCH("notifications/{notificationId}")

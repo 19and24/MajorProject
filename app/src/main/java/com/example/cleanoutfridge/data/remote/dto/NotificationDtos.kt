@@ -21,6 +21,7 @@ data class NotificationDto(
     val content: String? = null,
     val notifyTime: String,
     val sent: Boolean = false,
+    val read: Boolean = false,
 )
 
 /** §6.3 POST /notifications request body. */
@@ -38,6 +39,19 @@ data class UpdateNotificationRequest(
     val title: String? = null,
     val content: String? = null,
     val notifyTime: String? = null,
+    val read: Boolean? = null,
+)
+
+@Serializable
+data class CreateTestNotificationRequest(
+    val title: String = "유통기한 알림 테스트",
+    val content: String? = null,
+    val fridgeItemId: Int? = null,
+)
+
+@Serializable
+data class MarkAllReadResponse(
+    val updatedCount: Int = 0,
 )
 
 /** §6.6 POST /fridge-items/{id}/notifications/default request body. */

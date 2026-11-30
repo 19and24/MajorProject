@@ -5,6 +5,8 @@ import com.example.cleanoutfridge.data.remote.api.NotificationApi
 import com.example.cleanoutfridge.data.remote.apiCall
 import com.example.cleanoutfridge.data.remote.apiCallUnit
 import com.example.cleanoutfridge.data.remote.dto.CreateNotificationRequest
+import com.example.cleanoutfridge.data.remote.dto.CreateTestNotificationRequest
+import com.example.cleanoutfridge.data.remote.dto.MarkAllReadResponse
 import com.example.cleanoutfridge.data.remote.dto.NotificationDto
 import com.example.cleanoutfridge.data.remote.dto.PageResponse
 import com.example.cleanoutfridge.data.remote.dto.UpdateNotificationRequest
@@ -37,13 +39,29 @@ class NotificationRepository(
         api.createNotification(CreateNotificationRequest(fridgeItemId, title, content, notifyTime))
     }
 
+    suspend fun createTestNotification(
+        title: String = "유통기한 알림 테스트",
+        content: String? = null,
+        fridgeItemId: Int? = null,
+    ): NotificationDto = apiCall {
+        api.createTestNotification(CreateTestNotificationRequest(title, content, fridgeItemId))
+    }
+
     suspend fun updateNotification(
         notificationId: Int,
         title: String? = null,
         content: String? = null,
         notifyTime: String? = null,
+        read: Boolean? = null,
     ): NotificationDto = apiCall {
-        api.updateNotification(notificationId, UpdateNotificationRequest(title, content, notifyTime))
+        api.updateNotification(notificationId, UpdateNotificationRequest(title, content, notifyTime, read))
+    }
+
+    suspend fun markRead(notificationId: Int): NotificationDto =
+        updateNotification(notificationId = notificationId, read = true)
+
+    suspend fun markAllReceivedRead(): MarkAllReadResponse = apiCall {
+        api.markAllReceivedRead()
     }
 
     suspend fun deleteNotification(notificationId: Int): Unit = apiCallUnit {

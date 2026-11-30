@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,11 +55,16 @@ import java.util.Locale
 fun HomeScreen(
     items: List<FoodItem>,
     today: LocalDate = LocalDate.now(),
+    notificationRefreshTrigger: Int = 0,
     onNotificationsClick: () -> Unit = {},
     onRecipesClick: () -> Unit = {},
     onRecipeClick: (Int) -> Unit = {},
     dashboardViewModel: DashboardViewModel = viewModel(),
 ) {
+    LaunchedEffect(items.size, notificationRefreshTrigger) {
+        dashboardViewModel.refresh()
+    }
+
     val foodsWithDays = remember(items, today) { items.map { it to getDays(it.expiryDate) } }
     val urgent = foodsWithDays.filter { it.second in 0..3 }
     val expiringSoon = foodsWithDays.filter { it.second in 0..7 }
@@ -65,14 +72,14 @@ fun HomeScreen(
     val thisWeek = foodsWithDays.filter { it.second in 0..7 }
     val fresh = foodsWithDays.count { it.second >= 8 }
     val dashboardState = dashboardViewModel.state
-    val upcomingNotificationCount = (dashboardState as? DashboardState.Success)?.summary?.upcomingNotificationCount ?: 0
+    val unreadNotificationCount = (dashboardState as? DashboardState.Success)?.summary?.unreadNotificationCount ?: 0
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(FoodColors.background),
         contentPadding = PaddingValues(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        item { Header(today, upcomingNotificationCount, onNotificationsClick) }
+        item { Header(today, unreadNotificationCount, onNotificationsClick) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatCard("전체", items.size, FoodColors.foreground, Modifier.weight(1f))
@@ -151,7 +158,7 @@ private fun SectionHeading(title: String, trailing: String?, onTrailingClick: ((
 }
 
 @Composable
-private fun Header(today: LocalDate, upcomingNotificationCount: Int, onNotificationsClick: () -> Unit) {
+private fun Header(today: LocalDate, unreadNotificationCount: Int, onNotificationsClick: () -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -180,22 +187,15 @@ private fun Header(today: LocalDate, upcomingNotificationCount: Int, onNotificat
                     .background(FoodColors.card, RoundedCornerShape(13.dp))
                     .border(1.dp, FoodColors.border, RoundedCornerShape(13.dp)),
             ) { Text("🔔", fontSize = 17.sp) }
-            if (upcomingNotificationCount > 0) {
-                Surface(
-                    color = FoodColors.urgent,
-                    shape = CircleShape,
-                    modifier = Modifier.align(Alignment.TopEnd).size(18.dp).border(2.dp, FoodColors.background, CircleShape),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            if (upcomingNotificationCount > 9) "9+" else "$upcomingNotificationCount",
-                            color = Color.White,
-                            fontFamily = AppFonts.mono,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+            if (unreadNotificationCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-2).dp, y = 2.dp)
+                        .size(10.dp)
+                        .background(FoodColors.urgent, CircleShape)
+                        .border(2.dp, FoodColors.background, CircleShape),
+                )
             }
         }
     }

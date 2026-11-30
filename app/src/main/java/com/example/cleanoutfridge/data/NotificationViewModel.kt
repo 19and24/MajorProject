@@ -33,7 +33,9 @@ class NotificationViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            uiState = NotificationUiState.Loading
+            if (uiState !is NotificationUiState.Success) {
+                uiState = NotificationUiState.Loading
+            }
             uiState = try {
                 val page = notificationRepository.getNotifications(size = 100)
                 NotificationUiState.Success(page.items.sortedBy { it.notifyTime })
@@ -44,10 +46,72 @@ class NotificationViewModel(
     }
 
     fun delete(notificationId: Int) {
+        val previous = uiState as? NotificationUiState.Success
+        if (previous != null) {
+            uiState = previous.copy(
+                notifications = previous.notifications.filterNot { it.id == notificationId },
+            )
+        }
         viewModelScope.launch {
             try {
                 notificationRepository.deleteNotification(notificationId)
-                refresh()
+            } catch (e: Exception) {
+                if (previous != null) {
+                    uiState = previous
+                } else {
+                    uiState = NotificationUiState.Error(e.toUserMessage())
+                }
+            }
+        }
+    }
+
+    fun markRead(notificationId: Int) {
+        val previous = uiState as? NotificationUiState.Success
+        val target = previous?.notifications?.find { it.id == notificationId }
+        if (target?.read == true) return
+
+        if (previous != null) {
+            uiState = previous.copy(
+                notifications = previous.notifications.map {
+                    if (it.id == notificationId) it.copy(read = true) else it
+                },
+            )
+        }
+        viewModelScope.launch {
+            runCatching { notificationRepository.markRead(notificationId) }
+                .onFailure {
+                    if (previous != null) uiState = previous
+                }
+        }
+    }
+
+    fun markAllReceivedRead() {
+        val previous = uiState as? NotificationUiState.Success ?: return
+        val now = LocalDateTime.now()
+        uiState = previous.copy(
+            notifications = previous.notifications.map { item ->
+                val parsed = runCatching { LocalDateTime.parse(item.notifyTime.take(19)) }.getOrNull()
+                if (parsed == null || !parsed.isAfter(now)) item.copy(read = true) else item
+            },
+        )
+        viewModelScope.launch {
+            runCatching { notificationRepository.markAllReceivedRead() }
+                .onSuccess { refresh() }
+                .onFailure { uiState = previous }
+        }
+    }
+
+    fun createTestNotification(
+        title: String,
+        content: String,
+        onCreated: (NotificationDto) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            try {
+                val created = notificationRepository.createTestNotification(title = title, content = content)
+                val current = (uiState as? NotificationUiState.Success)?.notifications.orEmpty()
+                uiState = NotificationUiState.Success(listOf(created) + current)
+                onCreated(created)
             } catch (e: Exception) {
                 uiState = NotificationUiState.Error(e.toUserMessage())
             }

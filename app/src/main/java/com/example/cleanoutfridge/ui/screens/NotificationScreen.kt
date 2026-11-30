@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -33,9 +32,13 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -135,37 +138,42 @@ fun NotificationScreen(
                 fontWeight = FontWeight(700),
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
-            if (hasPermission) {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(FoodColors.primarySoft)
-                        .clickable {
-                            ExpiryNotificationScheduler.showNotificationNow(
-                                context = context,
-                                notificationId = 99999,
-                                title = "유통기한 알림 테스트",
-                                content = "매일 ${NotificationSettings.formatNotifyHour(notifyHour)}에 유통기한 알림을 보내드려요.",
-                            )
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(FoodColors.primarySoft)
+                    .clickable {
+                        val title = "유통기한 알림 테스트"
+                        val content = "매일 ${NotificationSettings.formatNotifyHour(notifyHour)}에 유통기한 알림을 보내드려요."
+                        activeTab = NotificationTab.RECEIVED
+                        viewModel.createTestNotification(title = title, content = content) { created ->
+                            if (hasPermission) {
+                                ExpiryNotificationScheduler.showNotificationNow(
+                                    context = context,
+                                    notificationId = created.id,
+                                    title = title,
+                                    content = content,
+                                )
+                            }
                         }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        Icons.Filled.NotificationsActive,
-                        contentDescription = null,
-                        tint = FoodColors.primary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        "테스트",
-                        fontFamily = AppFonts.inter,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = FoodColors.primary,
-                    )
-                }
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    Icons.Filled.NotificationsActive,
+                    contentDescription = null,
+                    tint = FoodColors.primary,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    "테스트",
+                    fontFamily = AppFonts.inter,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = FoodColors.primary,
+                )
             }
         }
 
@@ -227,7 +235,35 @@ fun NotificationScreen(
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
 
-                Spacer(Modifier.height(12.dp))
+                val unreadReceivedCount = remember(received) { received.count { !it.read } }
+                if (activeTab == NotificationTab.RECEIVED && received.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            if (unreadReceivedCount > 0) "읽지 않은 알림 ${unreadReceivedCount}개 · 왼쪽으로 밀어 삭제" else "왼쪽으로 밀어서 삭제",
+                            color = FoodColors.mutedForeground,
+                            fontFamily = AppFonts.inter,
+                            fontSize = 11.sp,
+                        )
+                        if (unreadReceivedCount > 0) {
+                            Text(
+                                "모두 읽음",
+                                color = FoodColors.primary,
+                                fontFamily = AppFonts.inter,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable { viewModel.markAllReceivedRead() },
+                            )
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.height(12.dp))
+                }
 
                 val displayed = if (activeTab == NotificationTab.RECEIVED) received else scheduled
                 if (displayed.isEmpty()) {
@@ -248,7 +284,17 @@ fun NotificationScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(displayed, key = { it.id }) { notification ->
-                            NotificationCard(notification, onDelete = { viewModel.delete(notification.id) })
+                            val highlightUnread = activeTab == NotificationTab.RECEIVED && !notification.read
+                            SwipeableNotificationCard(
+                                notification = notification,
+                                highlightUnread = highlightUnread,
+                                onClick = {
+                                    if (highlightUnread) {
+                                        viewModel.markRead(notification.id)
+                                    }
+                                },
+                                onDelete = { viewModel.delete(notification.id) },
+                            )
                         }
                     }
                 }
@@ -458,30 +504,124 @@ private fun NotificationTabButton(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NotificationCard(notification: NotificationDto, onDelete: () -> Unit) {
+private fun SwipeableNotificationCard(
+    notification: NotificationDto,
+    highlightUnread: Boolean,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onDelete()
+                true
+            } else {
+                false
+            }
+        },
+    )
+
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = false,
+        enableDismissFromEndToStart = true,
+        backgroundContent = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(FoodColors.expired)
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = "삭제",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        "삭제",
+                        color = Color.White,
+                        fontFamily = AppFonts.inter,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        },
+    ) {
+        NotificationCard(
+            notification = notification,
+            highlightUnread = highlightUnread,
+            onClick = onClick,
+        )
+    }
+}
+
+@Composable
+private fun NotificationCard(
+    notification: NotificationDto,
+    highlightUnread: Boolean,
+    onClick: () -> Unit,
+) {
+    val containerBg = if (highlightUnread) FoodColors.primarySoft else FoodColors.card
+    val borderColor = if (highlightUnread) FoodColors.primary.copy(alpha = 0.65f) else FoodColors.border
+    val borderWidth = if (highlightUnread) 1.5.dp else 1.dp
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(FoodColors.card, RoundedCornerShape(14.dp))
-            .border(1.dp, FoodColors.border, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(containerBg)
+            .border(borderWidth, borderColor, RoundedCornerShape(14.dp))
+            .clickable { onClick() }
             .padding(16.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Box(
-            modifier = Modifier.size(40.dp).background(FoodColors.primary.copy(alpha = .1f), CircleShape),
+            modifier = Modifier
+                .size(40.dp)
+                .background(
+                    if (highlightUnread) FoodColors.primary.copy(alpha = 0.2f) else FoodColors.primary.copy(alpha = .1f),
+                    CircleShape,
+                ),
             contentAlignment = Alignment.Center,
         ) { Text("🔔", fontSize = 18.sp) }
         Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(
-                notification.title ?: "알림",
-                color = FoodColors.foreground,
-                fontFamily = AppFonts.fraunces,
-                fontSize = 14.sp,
-                fontWeight = FontWeight(700),
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (highlightUnread) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .background(FoodColors.urgent, CircleShape),
+                    )
+                }
+                Text(
+                    notification.title ?: "알림",
+                    color = if (highlightUnread) FoodColors.primaryDark else FoodColors.foreground,
+                    fontFamily = AppFonts.fraunces,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight(700),
+                )
+            }
             notification.content?.let {
-                Text(it, color = FoodColors.mutedForeground, fontFamily = AppFonts.inter, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                Text(
+                    it,
+                    color = if (highlightUnread) FoodColors.foreground else FoodColors.mutedForeground,
+                    fontFamily = AppFonts.inter,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
             Text(
                 notifyTimeLabel(notification.notifyTime),
@@ -491,9 +631,6 @@ private fun NotificationCard(notification: NotificationDto, onDelete: () -> Unit
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 6.dp),
             )
-        }
-        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Filled.Delete, contentDescription = "삭제", tint = FoodColors.mutedForeground)
         }
     }
 }
