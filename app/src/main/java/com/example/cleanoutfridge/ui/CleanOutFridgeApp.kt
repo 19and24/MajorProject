@@ -75,6 +75,7 @@ fun CleanOutFridgeApp(
     var notifyHour by remember { mutableIntStateOf(NotificationSettings.getNotifyHour(context)) }
     var showPermissionDialog by remember { mutableStateOf(false) }
     var notificationRefreshTrigger by remember { mutableIntStateOf(0) }
+    var cleanOutPickerOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(openNotificationsSignal) {
         if (openNotificationsSignal > 0 && overlayStack.lastOrNull() != Overlay.Notifications) {
@@ -120,7 +121,9 @@ fun CleanOutFridgeApp(
         }
     }
 
-    val showBottomNav = overlayStack.isEmpty() && (tab != Tab.ADD || !addFullScreen)
+    val showBottomNav = overlayStack.isEmpty() &&
+        (tab != Tab.ADD || !addFullScreen) &&
+        (tab != Tab.CLEANOUT || !cleanOutPickerOpen)
 
     Surface(color = FoodColors.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -150,6 +153,7 @@ fun CleanOutFridgeApp(
                         onDelete = viewModel::deleteItem,
                         onAddDone = { addFullScreen = false; tab = Tab.HOME },
                         onAddFullScreenChange = { addFullScreen = it },
+                        onCleanOutPickerOpenChange = { cleanOutPickerOpen = it },
                     )
                 }
             }
@@ -250,6 +254,7 @@ private fun FoodContent(
     onDelete: (String) -> Unit,
     onAddDone: () -> Unit,
     onAddFullScreenChange: (Boolean) -> Unit,
+    onCleanOutPickerOpenChange: (Boolean) -> Unit,
 ) {
     when (overlay) {
         is Overlay.Notifications -> NotificationScreen(
@@ -279,7 +284,10 @@ private fun FoodContent(
                 onFullScreenChange = onAddFullScreenChange,
             )
             Tab.STATS -> StatsScreen(items = items)
-            Tab.CLEANOUT -> CleanOutScreen(fridgeItems = items)
+            Tab.CLEANOUT -> CleanOutScreen(
+                fridgeItems = items,
+                onPickerOpenChange = onCleanOutPickerOpenChange,
+            )
         }
     }
 }
