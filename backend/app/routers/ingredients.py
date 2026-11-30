@@ -3,7 +3,6 @@ from sqlalchemy.orm import Session
 
 from app.core.responses import success
 from app.dependencies import get_db
-from app.schemas.ingredient import IngredientCreate
 from app.services import ingredient as ingredient_service
 
 router = APIRouter(tags=["ingredients"])
@@ -22,11 +21,6 @@ def list_ingredients(
         db, keyword=keyword, category=category, page=page, size=size, sort=sort
     )
     return success(data)
-
-
-@router.post("/ingredients", status_code=201)
-def create_ingredient(body: IngredientCreate, db: Session = Depends(get_db)):
-    return success(ingredient_service.create_or_get_ingredient(db, body))
 
 
 @router.get("/ingredients/{ingredient_id}")

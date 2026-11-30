@@ -9,7 +9,6 @@ from app.core.category_emojis import CATEGORY_EMOJIS, DEFAULT_EMOJI
 from app.core.responses import api_error, pagination
 from app.crud import ingredient as ingredient_crud
 from app.models.ingredient import Ingredient
-from app.schemas.ingredient import IngredientCreate
 
 _MAPPING_CSV_PATH = Path(__file__).resolve().parents[2] / "data" / "ingredient_mapping.csv"
 _QUANTITY_NOISE_RE = re.compile(
@@ -20,52 +19,48 @@ _PACKAGING_WORDS = {"한판", "한팩", "한봉", "한통", "한근", "모음", 
 
 
 @lru_cache(maxsize=1)
-def _alias_map() -> dict[str, str]:
+def _alias_index() -> tuple[dict[str, str], list[tuple[str, tuple[str, ...]]]]:
     if not _MAPPING_CSV_PATH.exists():
-        return {}
-    mapping: dict[str, str] = {}
+        return {}, []
+    alias_to_canonical: dict[str, str] = {}
+    rows: list[tuple[str, tuple[str, ...]]] = []
     with _MAPPING_CSV_PATH.open("r", encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):
             canonical = (row.get("canonical_name") or "").strip()
             if not canonical:
                 continue
-            candidates = [canonical]
-            included = row.get("included_names") or ""
-            candidates.extend(part.strip() for part in included.split("|") if part.strip())
-            for alias in candidates:
+            included = tuple(
+                part.strip()
+                for part in (row.get("included_names") or "").split("|")
+                if part.strip()
+            )
+            rows.append((canonical, included))
+            for alias in (canonical, *included):
                 lower = alias.lower()
                 compact = re.sub(r"\s+", "", lower)
-                mapping.setdefault(lower, canonical)
+                alias_to_canonical.setdefault(lower, canonical)
                 if compact:
-                    mapping.setdefault(compact, canonical)
-    return mapping
+                    alias_to_canonical.setdefault(compact, canonical)
+    return alias_to_canonical, rows
 
 
-def _resolve_alias(text: str) -> str | None:
+def _lookup_exact_alias(text: str) -> str | None:
     cleaned = text.strip().lower()
     if not cleaned:
         return None
-    aliases = _alias_map()
-    return aliases.get(cleaned) or aliases.get(re.sub(r"\s+", "", cleaned))
+    alias_to_canonical, _ = _alias_index()
+    return alias_to_canonical.get(cleaned) or alias_to_canonical.get(re.sub(r"\s+", "", cleaned))
 
 
-def _fallback_keywords(keyword: str) -> list[str]:
-    stripped = keyword.strip()
+def resolve_canonical_name(raw_name: str) -> str | None:
+    """Resolve an exact ingredient name or quantity-stripped phrase via ingredient_mapping.csv."""
+    stripped = raw_name.strip()
     if not stripped:
-        return []
+        return None
 
-    results: list[str] = []
-    seen = {stripped}
-
-    def add(candidate: str | None) -> None:
-        if not candidate:
-            return
-        c = candidate.strip()
-        if c and c not in seen:
-            seen.add(c)
-            results.append(c)
-
-    add(_resolve_alias(stripped))
+    direct = _lookup_exact_alias(stripped)
+    if direct:
+        return direct
 
     raw_tokens = [tok.strip() for tok in re.split(r"[\s(),/]+", stripped) if tok.strip()]
     tokens = [
@@ -73,20 +68,51 @@ def _fallback_keywords(keyword: str) -> list[str]:
         for tok in raw_tokens
         if not _QUANTITY_NOISE_RE.match(tok) and tok not in _PACKAGING_WORDS
     ]
+    if not tokens:
+        return None
 
-    if len(tokens) >= 2:
-        joined = " ".join(tokens)
-        add(_resolve_alias(joined))
-        add(joined)
-        first_two = " ".join(tokens[:2])
-        add(_resolve_alias(first_two))
-        add(first_two)
+    joined = " ".join(tokens)
+    joined_match = _lookup_exact_alias(joined)
+    if joined_match:
+        return joined_match
 
-    for tok in tokens:
-        add(_resolve_alias(tok))
-        add(tok)
+    if len(tokens) == 1:
+        return _lookup_exact_alias(tokens[0])
 
-    return results
+    # Only fall back to single-token alias when quantity/packaging noise was actually stripped.
+    if len(tokens) < len(raw_tokens):
+        for tok in tokens:
+            tok_match = _lookup_exact_alias(tok)
+            if tok_match:
+                return tok_match
+
+    return None
+
+
+def _mapping_suggestions(keyword: str) -> tuple[list[str], list[str]]:
+    stripped = keyword.strip()
+    if not stripped:
+        return [], []
+
+    lower = stripped.lower()
+    canonical_exact: list[str] = []
+    exact_match = resolve_canonical_name(stripped)
+    if exact_match:
+        canonical_exact.append(exact_match)
+
+    _, rows = _alias_index()
+    mapped_related: list[str] = []
+    seen = set(canonical_exact)
+    for canonical, included in rows:
+        if canonical in seen:
+            continue
+        if lower in canonical.lower() or any(lower in inc.lower() for inc in included):
+            seen.add(canonical)
+            mapped_related.append(canonical)
+            if len(mapped_related) >= 60:
+                break
+
+    return canonical_exact, mapped_related
 
 
 def serialize(item: Ingredient) -> dict:
@@ -110,40 +136,17 @@ def get_ingredient(db: Session, ingredient_id: int) -> dict:
 def list_ingredients(db: Session, *, keyword: str | None, category: str | None,
                      page: int, size: int, sort: str) -> dict:
     sort_field, descending = parse_sort(sort)
+    canonical_exact: list[str] | None = None
+    mapped_related: list[str] | None = None
+    if keyword and keyword.strip():
+        canonical_exact, mapped_related = _mapping_suggestions(keyword)
+
     items, total = ingredient_crud.get_many(
         db, keyword=keyword, category=category, page=page, size=size,
         sort_field=sort_field, descending=descending,
+        canonical_exact=canonical_exact, mapped_related=mapped_related,
     )
-    if total == 0 and keyword and keyword.strip():
-        for candidate in _fallback_keywords(keyword):
-            cand_items, cand_total = ingredient_crud.get_many(
-                db, keyword=candidate, category=category, page=page, size=size,
-                sort_field=sort_field, descending=descending,
-            )
-            if cand_total > 0:
-                return pagination([serialize(item) for item in cand_items], page, size, cand_total)
     return pagination([serialize(item) for item in items], page, size, total)
-
-
-def create_or_get_ingredient(db: Session, body: IngredientCreate) -> dict:
-    cleaned_name = body.name.strip()
-    if not cleaned_name:
-        raise api_error(422, "식재료 이름을 입력해주세요.", "VALIDATION_ERROR")
-
-    existing = ingredient_crud.get_by_name(db, cleaned_name)
-    if existing is not None:
-        return serialize(existing)
-
-    canonical = _resolve_alias(cleaned_name)
-    if canonical:
-        canonical_existing = ingredient_crud.get_by_name(db, canonical)
-        if canonical_existing is not None:
-            return serialize(canonical_existing)
-
-    category = (body.category or "").strip() or "기타"
-    emoji = (body.emoji or "").strip() or CATEGORY_EMOJIS.get(category, DEFAULT_EMOJI)
-    created = ingredient_crud.create(db, name=cleaned_name, category=category, emoji=emoji)
-    return serialize(created)
 
 
 def list_categories(db: Session) -> list[dict]:

@@ -15,7 +15,7 @@ def serialize_list_item(notification: Notification) -> dict:
         "id": notification.id,
         "fridgeItem": {
             "id": fridge_item.id,
-            "ingredientName": fridge_item.ingredient.name,
+            "ingredientName": fridge_item.display_name,
         },
         "title": notification.title,
         "content": notification.content,
@@ -30,10 +30,14 @@ def serialize_detail(notification: Notification) -> dict:
         "id": notification.id,
         "fridgeItem": {
             "id": fridge_item.id,
-            "ingredient": {
-                "id": fridge_item.ingredient.id,
-                "name": fridge_item.ingredient.name,
-            },
+            "ingredient": (
+                {
+                    "id": fridge_item.ingredient.id,
+                    "name": fridge_item.ingredient.name,
+                }
+                if fridge_item.ingredient is not None
+                else None
+            ),
             "deadline": fridge_item.deadline,
         },
         "title": notification.title,
@@ -125,8 +129,8 @@ def create_default_notifications(db: Session, fridge_item_id: int, *,
             continue
         to_create.append({
             "fridge_item_id": fridge_item_id,
-            "title": f"{item.ingredient.name} 유통기한 임박",
-            "content": f"{item.ingredient.name}의 유통기한이 {days}일 남았습니다.",
+            "title": f"{item.display_name} 유통기한 임박",
+            "content": f"{item.display_name}의 유통기한이 {days}일 남았습니다.",
             "notify_time": notify_time,
             "days_before": days,
         })

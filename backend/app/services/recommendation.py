@@ -32,22 +32,30 @@ def stock_status(deadline: datetime | None, now: datetime) -> str:
 def serialize_selectable(item: FridgeItem, *, now: datetime) -> dict:
     status = stock_status(item.deadline, now)
     expired = status == "EXPIRED"
+    unlinked = item.ingredient is None
+    selectable = (not expired) and (not unlinked)
+    disabled_reason = None
+    if expired:
+        disabled_reason = "소비기한이 지난 식재료는 추천에 사용할 수 없습니다."
+    elif unlinked:
+        disabled_reason = "표준 식재료와 연결되지 않아 레시피 추천에 사용할 수 없습니다."
+
     return {
         "fridgeItemId": item.id,
         "ingredient": {
-            "id": item.ingredient.id,
-            "name": item.ingredient.name,
-            "category": item.ingredient.category,
-            "emoji": item.ingredient.emoji,
+            "id": item.ingredient.id if item.ingredient is not None else 0,
+            "name": item.display_name,
+            "category": item.display_category,
+            "emoji": item.display_emoji,
         },
         "quantity": float(item.quantity),
         "unit": item.unit,
         "deadline": item.deadline,
         "daysUntilDeadline": _days_until(item.deadline, now),
         "status": status,
-        "selectable": not expired,
-        "selectedByDefault": not expired,
-        **({"disabledReason": "소비기한이 지난 식재료는 추천에 사용할 수 없습니다."} if expired else {}),
+        "selectable": selectable,
+        "selectedByDefault": selectable,
+        **({"disabledReason": disabled_reason} if disabled_reason else {}),
     }
 
 
@@ -164,14 +172,19 @@ def recommend_recipes(db: Session, request: RecommendRecipesRequest) -> dict:
     selected_summary = [
         {
             "fridgeItemId": item.id,
-            "ingredientId": item.ingredient.id,
-            "name": item.ingredient.name,
+            "ingredientId": item.ingredient.id if item.ingredient is not None else 0,
+            "name": item.display_name,
             "status": stock_status(item.deadline, now),
         }
         for item in selected_items
     ]
 
-    if not active_items:
+    selected_by_ingredient = {
+        item.ingredient.id: item
+        for item in active_items
+        if item.ingredient is not None
+    }
+    if not selected_by_ingredient:
         return {
             "selectedFridgeItems": selected_summary,
             "recommendations": [],
@@ -179,7 +192,6 @@ def recommend_recipes(db: Session, request: RecommendRecipesRequest) -> dict:
             "recommendationMode": "RULE_BASED_FALLBACK",
         }
 
-    selected_by_ingredient = {item.ingredient.id: item for item in active_items}
     ingredient_ids = list(selected_by_ingredient.keys())
 
     candidate_recipes = recommendation_crud.get_candidate_recipes(
@@ -208,14 +220,15 @@ def recommend_recipes(db: Session, request: RecommendRecipesRequest) -> dict:
 
     selected_ai_context = [
         {
-            "name": item.ingredient.name,
-            "category": item.ingredient.category,
+            "name": item.display_name,
+            "category": item.display_category,
             "quantity": float(item.quantity),
             "unit": item.unit,
             "status": stock_status(item.deadline, now),
             "daysUntilDeadline": _days_until(item.deadline, now),
         }
         for item in active_items
+        if item.ingredient is not None
     ]
     ai_pool = scored[: ai_recommendation.AI_MAX_CANDIDATES]
     ai_ranked = ai_recommendation.rerank_recipes(

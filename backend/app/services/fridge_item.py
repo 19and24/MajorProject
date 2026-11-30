@@ -3,27 +3,38 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
+from app.core.category_emojis import CATEGORY_EMOJIS, DEFAULT_EMOJI
 from app.core.responses import api_error, pagination
 from app.crud import fridge_item as fridge_item_crud
 from app.crud import ingredient as ingredient_crud
 from app.models.fridge_item import FridgeItem
 from app.schemas.fridge_item import FridgeItemCreate, FridgeItemUpdate
+from app.services import ingredient as ingredient_service
 
 
 def serialize_decimal(value: Decimal):
     return int(value) if value == value.to_integral() else float(value)
 
 
+def _serialize_ingredient(item: FridgeItem) -> dict | None:
+    if item.ingredient is None:
+        return None
+    return {
+        "id": item.ingredient.id,
+        "name": item.ingredient.name,
+        "category": item.ingredient.category,
+        "emoji": item.ingredient.emoji,
+    }
+
+
 def serialize(item: FridgeItem, *, now: datetime | None = None) -> dict:
     now = now or datetime.now()
     return {
         "id": item.id,
-        "ingredient": {
-            "id": item.ingredient.id,
-            "name": item.ingredient.name,
-            "category": item.ingredient.category,
-            "emoji": item.ingredient.emoji,
-        },
+        "name": item.display_name,
+        "category": item.display_category,
+        "emoji": item.display_emoji,
+        "ingredient": _serialize_ingredient(item),
         "quantity": serialize_decimal(item.quantity),
         "unit": item.unit,
         "deadline": item.deadline,
@@ -72,17 +83,47 @@ def get_item(db: Session, item_id: int) -> dict:
 
 
 def create_item(db: Session, body: FridgeItemCreate) -> dict:
-    require_ingredient(db, body.ingredient_id)
-    return serialize(fridge_item_crud.create(db, body.model_dump()))
+    values = body.model_dump()
+    cleaned_name = (body.name or "").strip() or None
+    cleaned_category = (body.category or "").strip() or None
+    cleaned_emoji = (body.emoji or "").strip() or None
+
+    if body.ingredient_id is not None:
+        require_ingredient(db, body.ingredient_id)
+        values["name"] = cleaned_name
+        values["category"] = cleaned_category
+        values["emoji"] = cleaned_emoji
+    else:
+        assert cleaned_name is not None
+        matched = ingredient_crud.get_by_name(db, cleaned_name)
+        if matched is None:
+            canonical = ingredient_service.resolve_canonical_name(cleaned_name)
+            if canonical:
+                matched = ingredient_crud.get_by_name(db, canonical)
+
+        if matched is not None:
+            values["ingredient_id"] = matched.id
+            values["name"] = cleaned_name if cleaned_name != matched.name else None
+            values["category"] = cleaned_category
+            values["emoji"] = cleaned_emoji
+        else:
+            fallback_category = cleaned_category or "기타"
+            values["ingredient_id"] = None
+            values["name"] = cleaned_name
+            values["category"] = fallback_category
+            values["emoji"] = cleaned_emoji or CATEGORY_EMOJIS.get(fallback_category, DEFAULT_EMOJI)
+
+    return serialize(fridge_item_crud.create(db, values))
 
 
 def update_item(db: Session, item_id: int, body: FridgeItemUpdate) -> dict:
     item = require_item(db, item_id)
     changes = body.model_dump(exclude_unset=True)
-    if "ingredient_id" in changes:
+    if "ingredient_id" in changes and changes["ingredient_id"] is not None:
         require_ingredient(db, changes["ingredient_id"])
-    if any(value is None for field, value in changes.items() if field != "deadline"):
-        raise api_error(422, "\uc785\ub825\uac12\uc774 \uc62c\ubc14\ub974\uc9c0 \uc54a\uc2b5\ub2c8\ub2e4.", "VALIDATION_ERROR")
+    nullable_fields = {"deadline", "ingredient_id", "name", "category", "emoji"}
+    if any(value is None for field, value in changes.items() if field not in nullable_fields):
+        raise api_error(422, "입력값이 올바르지 않습니다.", "VALIDATION_ERROR")
     return serialize(fridge_item_crud.update(db, item, changes))
 
 
@@ -99,12 +140,10 @@ def set_starred(db: Session, item_id: int, starred: bool) -> dict:
 def serialize_expiring(item: FridgeItem, *, now: datetime) -> dict:
     return {
         "id": item.id,
-        "ingredient": {
-            "id": item.ingredient.id,
-            "name": item.ingredient.name,
-            "category": item.ingredient.category,
-            "emoji": item.ingredient.emoji,
-        },
+        "name": item.display_name,
+        "category": item.display_category,
+        "emoji": item.display_emoji,
+        "ingredient": _serialize_ingredient(item),
         "quantity": serialize_decimal(item.quantity),
         "unit": item.unit,
         "deadline": item.deadline,

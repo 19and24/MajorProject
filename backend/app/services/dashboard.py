@@ -14,7 +14,7 @@ DEFAULT_RECOMMENDATION_COUNT = 5
 def _serialize_expiring_row(item, *, now: datetime) -> dict:
     return {
         "fridgeItemId": item.id,
-        "ingredientName": item.ingredient.name,
+        "ingredientName": item.display_name,
         "deadline": item.deadline,
         "daysUntilDeadline": (item.deadline.date() - now.date()).days,
     }
@@ -36,8 +36,9 @@ def get_dashboard(db: Session) -> dict:
     ]
 
     recommended_recipes: list[dict] = []
-    if non_expired_items:
-        selected_by_ingredient = {item.ingredient.id: item for item in non_expired_items}
+    linked_items = [item for item in non_expired_items if item.ingredient is not None]
+    if linked_items:
+        selected_by_ingredient = {item.ingredient.id: item for item in linked_items}
         ingredient_ids = list(selected_by_ingredient.keys())
         candidate_recipes = recommendation_crud.get_candidate_recipes(
             db, ingredient_ids, limit=DEFAULT_RECOMMENDATION_COUNT * 3

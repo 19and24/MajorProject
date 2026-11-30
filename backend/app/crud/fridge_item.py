@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import asc, desc, func, select
+from sqlalchemy import asc, desc, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.fridge_item import FridgeItem
@@ -38,13 +38,17 @@ def get_many(
 ) -> tuple[list[FridgeItem], int]:
     query = (
         select(FridgeItem)
-        .join(FridgeItem.ingredient)
+        .outerjoin(FridgeItem.ingredient)
         .options(joinedload(FridgeItem.ingredient))
     )
     if keyword:
-        query = query.where(Ingredient.name.contains(keyword))
+        query = query.where(
+            or_(Ingredient.name.contains(keyword), FridgeItem.name.contains(keyword))
+        )
     if category:
-        query = query.where(Ingredient.category == category)
+        query = query.where(
+            or_(Ingredient.category == category, FridgeItem.category == category)
+        )
     if starred is not None:
         query = query.where(FridgeItem.starred == starred)
     if expired is True:

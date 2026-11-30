@@ -1,4 +1,4 @@
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.fridge_item import FridgeItem
@@ -16,13 +16,15 @@ def get_fridge_items(
 ) -> list[FridgeItem]:
     query = (
         select(FridgeItem)
-        .join(FridgeItem.ingredient)
+        .outerjoin(FridgeItem.ingredient)
         .options(joinedload(FridgeItem.ingredient))
     )
     if starred is not None:
         query = query.where(FridgeItem.starred == starred)
     if category:
-        query = query.where(Ingredient.category == category)
+        query = query.where(
+            or_(Ingredient.category == category, FridgeItem.category == category)
+        )
     query = query.order_by(
         case((FridgeItem.deadline.is_(None), 1), else_=0),
         FridgeItem.deadline.asc(),
