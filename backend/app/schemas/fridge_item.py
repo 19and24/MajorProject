@@ -27,6 +27,7 @@ class FridgeItemUpdate(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     ingredient_id: int | None = Field(default=None, alias="ingredientId", gt=0)
+    clear_ingredient: bool = Field(default=False, alias="clearIngredient")
     name: str | None = Field(default=None, max_length=100)
     category: str | None = Field(default=None, max_length=120)
     emoji: str | None = Field(default=None, max_length=20)

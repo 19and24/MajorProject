@@ -1,5 +1,7 @@
-import unittest
+import csv
 from datetime import datetime, timedelta
+from pathlib import Path
+import unittest
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, func, select
@@ -50,12 +52,12 @@ class FridgeItemOptionalIngredientTest(unittest.TestCase):
             db.query(FridgeItem).delete()
             db.query(Ingredient).delete()
             db.add_all([
-                Ingredient(id=1, name="달걀", category="달걀/유제품", emoji="🥚"),
-                Ingredient(id=2, name="그라나파다노", category="달걀/유제품", emoji="🧀"),
-                Ingredient(id=3, name="대파", category="채소류", emoji="🧅"),
-                Ingredient(id=4, name="쪽파", category="채소류", emoji="🧅"),
-                Ingredient(id=5, name="양파", category="채소류", emoji="🧅"),
-                Ingredient(id=6, name="감말랭이", category="과일류", emoji="🍊"),
+                Ingredient(id=1, name="달걀", category="계란", emoji="🥚"),
+                Ingredient(id=2, name="그라나파다노", category="유제품", emoji="🥛"),
+                Ingredient(id=3, name="대파", category="채소류", emoji="🥬"),
+                Ingredient(id=4, name="쪽파", category="채소류", emoji="🥬"),
+                Ingredient(id=5, name="양파", category="채소류", emoji="🥬"),
+                Ingredient(id=6, name="감말랭이", category="과일류", emoji="🍎"),
             ])
             db.commit()
 
@@ -151,6 +153,47 @@ class FridgeItemOptionalIngredientTest(unittest.TestCase):
         gam_data = res_gam.json()["data"]
         self.assertIsNone(gam_data["ingredient"])
         self.assertEqual(gam_data["name"], "감")
+
+    def test_egg_and_dairy_categories_split_in_mapping_csv(self):
+        csv_path = Path(__file__).resolve().parents[1] / "data" / "ingredient_mapping.csv"
+        with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.DictReader(f))
+        by_name = {row["canonical_name"]: row["category"] for row in rows}
+        self.assertNotIn("달걀/유제품", set(by_name.values()))
+        self.assertEqual(by_name["달걀"], "계란")
+        self.assertEqual(by_name["메추리알"], "계란")
+        self.assertEqual(by_name["우유"], "유제품")
+        self.assertEqual(by_name["치즈"], "유제품")
+
+    def test_patch_fridge_item_updates_metadata_quantity_unit_and_clears_ingredient(self):
+        deadline = (datetime.now() + timedelta(days=5)).strftime("%Y-%m-%dT23:59:59")
+        created = self.client.post(
+            "/api/v1/fridge-items",
+            json={"ingredientId": 1, "quantity": 10, "unit": "개", "deadline": deadline},
+        )
+        self.assertEqual(created.status_code, 201)
+        item_id = created.json()["data"]["id"]
+
+        patched = self.client.patch(
+            f"/api/v1/fridge-items/{item_id}",
+            json={
+                "clearIngredient": True,
+                "name": "서울우유 1L",
+                "category": "유제품",
+                "quantity": 2.5,
+                "unit": "팩",
+                "starred": True,
+            },
+        )
+        self.assertEqual(patched.status_code, 200)
+        data = patched.json()["data"]
+        self.assertIsNone(data["ingredient"])
+        self.assertEqual(data["name"], "서울우유 1L")
+        self.assertEqual(data["category"], "유제품")
+        self.assertEqual(data["emoji"], "🥛")
+        self.assertEqual(data["quantity"], 2.5)
+        self.assertEqual(data["unit"], "팩")
+        self.assertTrue(data["starred"])
 
 
 if __name__ == "__main__":

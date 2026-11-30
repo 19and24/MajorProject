@@ -46,7 +46,7 @@ EXTRA_ALIASES = {"건고추": ["건청양고추"], "돈가스": ["카츠"]}
 # Best-guess category for brand-new canonicals; the curator can correct these.
 CATEGORY_GUESS = [
     (r"머리고기|족발|삼겹|목살|설도|^소고기|^돼지고기", "육류"),
-    (r"치즈", "달걀/유제품"),
+    (r"치즈", "유제품"),
     (r"육수$|육수분말|스톡", "물/육수"),
     (r"쯔유|소스|시즈닝|젓|장$|청$|카레|하이라이스|마요", "조미료/양념"),
     (r"김치", "김치/절임류"),

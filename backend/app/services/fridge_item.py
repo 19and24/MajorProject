@@ -119,11 +119,30 @@ def create_item(db: Session, body: FridgeItemCreate) -> dict:
 def update_item(db: Session, item_id: int, body: FridgeItemUpdate) -> dict:
     item = require_item(db, item_id)
     changes = body.model_dump(exclude_unset=True)
-    if "ingredient_id" in changes and changes["ingredient_id"] is not None:
-        require_ingredient(db, changes["ingredient_id"])
+    clear_ingredient = bool(changes.pop("clear_ingredient", False))
+
     nullable_fields = {"deadline", "ingredient_id", "name", "category", "emoji"}
     if any(value is None for field, value in changes.items() if field not in nullable_fields):
         raise api_error(422, "입력값이 올바르지 않습니다.", "VALIDATION_ERROR")
+
+    if clear_ingredient:
+        changes["ingredient_id"] = None
+
+    if "ingredient_id" in changes and changes["ingredient_id"] is not None:
+        require_ingredient(db, changes["ingredient_id"])
+
+    for text_field in ("name", "category", "emoji"):
+        if text_field in changes and changes[text_field] is not None:
+            changes[text_field] = changes[text_field].strip() or None
+
+    if "category" in changes and changes["category"] and not changes.get("emoji"):
+        changes["emoji"] = CATEGORY_EMOJIS.get(changes["category"], DEFAULT_EMOJI)
+
+    resulting_ingredient_id = changes.get("ingredient_id", item.ingredient_id)
+    resulting_name = changes.get("name", item.name)
+    if resulting_ingredient_id is None and not (resulting_name and resulting_name.strip()):
+        raise api_error(422, "식재료 이름을 입력해주세요.", "VALIDATION_ERROR")
+
     return serialize(fridge_item_crud.update(db, item, changes))
 
 
