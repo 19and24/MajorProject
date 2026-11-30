@@ -47,13 +47,18 @@ class FoodViewModel(
         }
     }
 
-    /** Resolves [FoodItem.name] to a standard ingredient by keyword search, then creates the fridge item. */
+    /** Resolves [FoodItem.name] to a standard ingredient (creating it if absent), then creates the fridge item. */
     fun addItem(item: FoodItem) {
         viewModelScope.launch {
             try {
-                val matches = ingredientRepository.getIngredients(keyword = item.name, size = 1)
+                val trimmedName = item.name.trim()
+                val matches = ingredientRepository.getIngredients(keyword = trimmedName, size = 1)
                 val ingredient = matches.items.firstOrNull()
-                    ?: throw IllegalStateException("'${item.name}'과(와) 일치하는 표준 식재료를 찾을 수 없어요.")
+                    ?: ingredientRepository.createIngredient(
+                        name = trimmedName,
+                        category = item.category,
+                        emoji = item.emoji,
+                    )
 
                 val created = fridgeItemRepository.createFridgeItem(
                     CreateFridgeItemRequest(

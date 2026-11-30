@@ -3,6 +3,7 @@ package com.example.cleanoutfridge.data.repository
 import com.example.cleanoutfridge.data.remote.ApiClient
 import com.example.cleanoutfridge.data.remote.api.IngredientApi
 import com.example.cleanoutfridge.data.remote.apiCall
+import com.example.cleanoutfridge.data.remote.dto.CreateIngredientRequest
 import com.example.cleanoutfridge.data.remote.dto.IngredientCategoryDto
 import com.example.cleanoutfridge.data.remote.dto.IngredientDto
 import com.example.cleanoutfridge.data.remote.dto.PageResponse
@@ -27,5 +28,15 @@ class IngredientRepository(
 
     suspend fun getIngredientCategories(): List<IngredientCategoryDto> = apiCall {
         api.getIngredientCategories()
+    }
+
+    suspend fun createIngredient(
+        name: String,
+        category: String? = null,
+        emoji: String? = null,
+    ): IngredientDto = apiCall {
+        api.createIngredient(
+            CreateIngredientRequest(name = name, category = category, emoji = emoji),
+        )
     }
 }

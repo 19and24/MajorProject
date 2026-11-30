@@ -17,3 +17,11 @@ data class IngredientCategoryDto(
     val name: String,
     val emoji: String? = null,
 )
+
+/** Request body for POST /ingredients (get-or-create standard ingredient). */
+@Serializable
+data class CreateIngredientRequest(
+    val name: String,
+    val category: String? = null,
+    val emoji: String? = null,
+)
