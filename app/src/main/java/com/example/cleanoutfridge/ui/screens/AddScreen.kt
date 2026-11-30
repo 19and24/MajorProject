@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -128,36 +130,76 @@ private data class DetectedItem(
 private fun VisionScanItemDto.toDetectedItem(index: Int): DetectedItem {
     val cat = normalizeCategoryForForm(category)
     val resolvedCategory = cat?.id ?: "기타"
+    val safeExpiryDays = if (expiryDays <= 0 && confidence < 85) {
+        cat?.defaultDays ?: 7
+    } else {
+        expiryDays
+    }
     return DetectedItem(
         id = "det-$index",
         name = name,
         category = resolvedCategory,
         emoji = emoji.ifBlank { cat?.emoji ?: emojiForCategory(resolvedCategory) },
         confidence = confidence,
-        expiryDate = addDays(expiryDays),
+        expiryDate = addDays(safeExpiryDays),
         selected = true,
         editOpen = false,
     )
 }
 
-/** Compresses the bitmap at [uri] to a JPEG byte array sized for upload (longest side capped at 1600px). */
+/** Reads EXIF orientation, fixes portrait rotation, and compresses to a high-clarity JPEG (max 2048px). */
 private fun readImageBytes(context: Context, uri: Uri): ByteArray {
+    val orientation = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            ExifInterface(stream).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
+        }
+    }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+
     val input = context.contentResolver.openInputStream(uri)
         ?: throw IllegalStateException("이미지를 열 수 없어요.")
     val original = input.use { BitmapFactory.decodeStream(it) }
         ?: throw IllegalStateException("이미지를 읽을 수 없어요.")
 
-    val maxSide = 1600
-    val scale = maxSide.toFloat() / maxOf(original.width, original.height)
-    val bitmap = if (scale < 1f) {
-        Bitmap.createScaledBitmap(original, (original.width * scale).toInt(), (original.height * scale).toInt(), true)
+    val maxSide = 2048
+    val scale = (maxSide.toFloat() / maxOf(original.width, original.height)).coerceAtMost(1f)
+    val matrix = Matrix()
+    if (scale < 1f) {
+        matrix.postScale(scale, scale)
+    }
+    when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+        ExifInterface.ORIENTATION_TRANSPOSE -> {
+            matrix.postRotate(90f)
+            matrix.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_TRANSVERSE -> {
+            matrix.postRotate(270f)
+            matrix.postScale(-1f, 1f)
+        }
+    }
+
+    val bitmap = if (!matrix.isIdentity) {
+        Bitmap.createBitmap(original, 0, 0, original.width, original.height, matrix, true)
     } else {
         original
     }
 
-    return ByteArrayOutputStream().use { out ->
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
-        out.toByteArray()
+    return try {
+        ByteArrayOutputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            out.toByteArray()
+        }
+    } finally {
+        if (bitmap !== original) {
+            original.recycle()
+        }
     }
 }
 
