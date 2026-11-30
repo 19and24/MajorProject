@@ -49,7 +49,7 @@ fun NotificationScreen(
 
     Column(modifier = modifier.fillMaxSize().background(FoodColors.background)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 20.dp, bottom = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {

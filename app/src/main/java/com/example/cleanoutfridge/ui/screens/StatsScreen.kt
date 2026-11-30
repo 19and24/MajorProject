@@ -58,7 +58,7 @@ fun StatsScreen(items: List<FoodItem>, modifier: Modifier = Modifier) {
 
     LazyColumn(modifier = modifier.fillMaxSize()) {
         item {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 44.dp, bottom = 20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 20.dp)) {
                 Text("소비 통계", fontFamily = AppFonts.fraunces, fontWeight = FontWeight(700), fontSize = 26.sp, color = FoodColors.foreground)
                 Text("총 ${items.size}개 식재료 관리 중", fontFamily = AppFonts.mono, fontSize = 12.sp, color = FoodColors.mutedForeground)
             }

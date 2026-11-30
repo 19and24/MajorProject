@@ -619,7 +619,7 @@ private fun ResultsPhase(
                 .fillMaxWidth()
                 .background(FoodColors.card)
                 .padding(horizontal = 20.dp)
-                .padding(top = 44.dp, bottom = 12.dp),
+                .padding(top = 20.dp, bottom = 12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
@@ -924,14 +924,17 @@ private fun IdlePhase(
     scanError: String?,
     onDismissScanError: () -> Unit,
 ) {
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 20.dp, bottom = 24.dp),
+    ) {
         if (scanError != null) {
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
-                        .padding(top = 16.dp)
+                        .padding(bottom = 12.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(FoodColors.urgentSoft)
                         .clickable { onDismissScanError() }
@@ -949,7 +952,7 @@ private fun IdlePhase(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .padding(top = 48.dp, bottom = 16.dp)
+                    .padding(bottom = 16.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF16210F), Color(0xFF1B2913), Color(0xFF1A1608))))
                     .clickable { onCameraClick() },
@@ -971,23 +974,27 @@ private fun IdlePhase(
                     }
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, bottom = 18.dp)
+                        .clip(CircleShape)
+                        .background(FoodColors.primary.copy(alpha = 0.2f))
+                        .border(1.dp, FoodColors.primary.copy(alpha = 0.35f), CircleShape)
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
                 ) {
-                    listOf("🤖" to "AI 식재료 인식", "📅" to "유통기한 자동 계산", "✅" to "일괄 등록").forEach { (icon, label) ->
-                        Row(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(FoodColors.primary.copy(alpha = 0.2f))
-                                .border(1.dp, FoodColors.primary.copy(alpha = 0.35f), CircleShape)
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(icon, fontSize = 11.sp)
-                            Text(label, fontFamily = AppFonts.dmMono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFA8D48A))
-                        }
-                    }
+                    Text("🤖", fontSize = 12.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "AI 식재료 인식 · 유통기한 자동 계산 · 일괄 등록",
+                        fontFamily = AppFonts.dmMono,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFA8D48A),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

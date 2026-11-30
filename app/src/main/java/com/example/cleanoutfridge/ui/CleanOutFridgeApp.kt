@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
@@ -53,9 +55,15 @@ fun CleanOutFridgeApp(viewModel: FoodViewModel = viewModel()) {
         overlayStack = overlayStack.dropLast(1)
     }
 
+    val showBottomNav = overlayStack.isEmpty() && (tab != Tab.ADD || !addFullScreen)
+
     Surface(color = FoodColors.background, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .then(if (!showBottomNav) Modifier.navigationBarsPadding() else Modifier),
+            ) {
                 when (val state = viewModel.uiState) {
                     is FoodUiState.Loading -> LoadingState()
                     is FoodUiState.Error -> ErrorState(message = state.message, onRetry = viewModel::refresh)
@@ -76,7 +84,7 @@ fun CleanOutFridgeApp(viewModel: FoodViewModel = viewModel()) {
                     )
                 }
             }
-            if (overlayStack.isEmpty() && (tab != Tab.ADD || !addFullScreen)) {
+            if (showBottomNav) {
                 BottomNav(active = tab, onNav = { tab = it })
             }
         }
